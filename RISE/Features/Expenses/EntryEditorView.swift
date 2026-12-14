@@ -192,10 +192,27 @@ struct EntryEditorView: View {
         do {
             try modelContext.save()
             Haptics.success()
+            notifyIfOverBudget()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Notification locale si cette dépense fait dépasser le budget de sa catégorie (une fois par mois et par catégorie).
+    private func notifyIfOverBudget() {
+        guard kind == .expense, let category else { return }
+        let entries = ((try? modelContext.fetch(FetchDescriptor<LedgerEntry>())) ?? []).map(\.value)
+        let lines = ((try? modelContext.fetch(FetchDescriptor<BudgetLine>())) ?? []).compactMap(\.value)
+        let calculator = BudgetCalculator()
+        let over = calculator.overBudget(categoryID: category.uuid, date: date, entries: entries, lines: lines)
+        guard over > 0 else { return }
+        NotificationService.notifyBudgetExceeded(
+            categoryName: category.name,
+            categoryID: category.uuid,
+            monthKey: calculator.calendar.monthKey(for: date),
+            overBy: MoneyFormatter.string(over, currency: currency)
+        )
     }
 
     private func logDecision(_ decision: AlertDecisionKind, rule: AlertRuleValue) {

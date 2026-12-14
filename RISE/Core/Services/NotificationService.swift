@@ -105,3 +105,19 @@ enum NotificationService {
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }
+
+extension NotificationService {
+    private static let presenter = ForegroundPresenter()
+
+    /// Affiche aussi les notifications quand RISE est ouvert (ex. budget dépassé juste après une saisie).
+    static func installForegroundPresenter() {
+        center.delegate = presenter
+    }
+}
+
+/// Délégué qui montre la bannière même si l'app est au premier plan.
+final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
+    }
+}

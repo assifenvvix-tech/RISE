@@ -76,19 +76,20 @@ jobs:
             sleep 5
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
-          shot 01-accueil-clair light -demoData YES -initialTab home
-          shot 02-accueil-sombre dark -demoData YES -initialTab home
-          shot 03-accueil-vide-clair light -demoData NO -initialTab home
-          shot 04-parametres-clair light -initialTab home -showSettings YES
-          shot 05-parametres-sombre dark -initialTab home -showSettings YES
-          shot 06-recovery-vide-sombre dark -initialTab recovery
-          shot 07-depenses-clair light -demoData YES -initialTab expenses
-          shot 08-budgets-sombre dark -demoData YES -initialTab expenses -expensesMode budgets
-          shot 09-recovery-clair light -demoData YES -initialTab recovery
-          shot 10-recovery-sombre dark -demoData YES -initialTab recovery
-          shot 11-objectifs-clair light -demoData YES -initialTab goals
-          shot 12-analyses-clair light -demoData YES -initialTab analytics
-          shot 13-analyses-sombre dark -demoData YES -initialTab analytics
+          shot 00-bienvenue-clair light
+          shot 01-accueil-clair light -demoData YES -initialTab home -onboardingCompleted YES
+          shot 02-accueil-sombre dark -demoData YES -initialTab home -onboardingCompleted YES
+          shot 03-accueil-vide-clair light -demoData NO -initialTab home -onboardingCompleted YES
+          shot 04-parametres-clair light -initialTab home -showSettings YES -onboardingCompleted YES
+          shot 05-parametres-sombre dark -initialTab home -showSettings YES -onboardingCompleted YES
+          shot 06-recovery-vide-sombre dark -initialTab recovery -onboardingCompleted YES
+          shot 07-depenses-clair light -demoData YES -initialTab expenses -onboardingCompleted YES
+          shot 08-budgets-sombre dark -demoData YES -initialTab expenses -expensesMode budgets -onboardingCompleted YES
+          shot 09-recovery-clair light -demoData YES -initialTab recovery -onboardingCompleted YES
+          shot 10-recovery-sombre dark -demoData YES -initialTab recovery -onboardingCompleted YES
+          shot 11-objectifs-clair light -demoData YES -initialTab goals -onboardingCompleted YES
+          shot 12-analyses-clair light -demoData YES -initialTab analytics -onboardingCompleted YES
+          shot 13-analyses-sombre dark -demoData YES -initialTab analytics -onboardingCompleted YES
           ls -la screenshots
 
       - name: Publier les captures

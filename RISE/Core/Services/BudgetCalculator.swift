@@ -116,6 +116,14 @@ struct BudgetCalculator: Sendable {
     }
 
     /// Dépenses courantes par catégorie sur une période.
+    /// Dépassement du budget d'une catégorie sur le mois de `date` (0 si pas de budget ou pas de dépassement).
+    func overBudget(categoryID: UUID, date: Date, entries: [EntryValue], lines: [BudgetLineValue]) -> Int64 {
+        let budget = budgetAmount(categoryID: categoryID, monthKey: calendar.monthKey(for: date), lines: lines)
+        guard budget > 0, let interval = calendar.dateInterval(of: .month, for: date) else { return 0 }
+        let spent = spendingByCategory(entries, in: interval)[categoryID] ?? 0
+        return max(0, spent - budget)
+    }
+
     func spendingByCategory(_ entries: [EntryValue], in interval: DateInterval) -> [UUID: Int64] {
         var result: [UUID: Int64] = [:]
         for entry in self.entries(entries, in: interval) where entry.kind == .expense {

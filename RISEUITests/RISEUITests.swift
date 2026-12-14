@@ -17,24 +17,24 @@ final class RISEUITests: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        app.tabBars.buttons[name].tap()
+        app.tabBars.buttons[name].waitAndTap()
     }
 
     /// Saisit une dépense depuis l'onglet Dépenses.
     private func addExpense(_ amount: String, category: String) {
         tab("Dépenses")
-        app.navigationBars["Dépenses"].buttons["Ajouter une opération"].tap()
+        app.navigationBars["Dépenses"].buttons["Ajouter une opération"].waitAndTap()
         // Catégorie d'abord : le clavier numérique pourrait ensuite la masquer.
         let categoryButton = button(containing: category)
         XCTAssertTrue(categoryButton.waitForExistence(timeout: 5))
-        categoryButton.tap()
+        categoryButton.waitAndTap()
         typeAmount(amount)
-        app.navigationBars.buttons["Enregistrer"].tap()
+        app.navigationBars.buttons["Enregistrer"].waitAndTap()
     }
 
     /// Tape un montant chiffre par chiffre : le champ insère les séparateurs de milliers pendant la saisie.
     private func typeAmount(_ digits: String) {
-        amountField.tap()
+        amountField.waitAndTap()
         let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         for digit in digits {
             if keyboard {
@@ -68,12 +68,12 @@ final class RISEUITests: XCTestCase {
 
     func testOnboardingWithExampleBudget() {
         launch(onboarded: false)
-        app.buttons["Commencer"].tap()
-        app.buttons["Continuer"].tap()
-        button(containing: "Partir d'un exemple").tap()
-        app.buttons["Continuer"].tap()
+        app.buttons["Commencer"].waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        button(containing: "Partir d'un exemple").waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
         // En mode test, la demande d'autorisation des notifications est ignorée.
-        app.buttons["Terminer"].tap()
+        app.buttons["Terminer"].waitAndTap()
 
         XCTAssertTrue(app.staticTexts["Solde budgétaire restant"].waitForExistence(timeout: 5))
         XCTAssertTrue(amountText("761", "667").exists, "Le budget d'exemple (761 667) doit apparaître sur l'accueil")
@@ -92,21 +92,21 @@ final class RISEUITests: XCTestCase {
 
     func testAlertThresholdOffersReflection() {
         launch()
-        app.navigationBars.buttons["Paramètres"].tap()
-        button(containing: "Seuils d'alerte").tap()
-        app.navigationBars["Seuils d'alerte"].buttons["Nouveau seuil"].tap()
+        app.buttons["Paramètres"].firstMatch.waitAndTap()
+        button(containing: "Seuils d'alerte").waitAndTap()
+        app.navigationBars["Seuils d'alerte"].buttons["Nouveau seuil"].waitAndTap()
         XCTAssertTrue(amountField.waitForExistence(timeout: 5))
         typeAmount("20000")
-        app.navigationBars.buttons["Enregistrer"].tap()
+        app.navigationBars.buttons["Enregistrer"].waitAndTap()
         require(amountText("20", "000"), "Le seuil doit apparaître dans la liste")
-        app.navigationBars["Seuils d'alerte"].buttons.element(boundBy: 0).tap()
-        app.navigationBars["Paramètres"].buttons["OK"].tap()
+        app.navigationBars["Seuils d'alerte"].buttons.element(boundBy: 0).waitAndTap()
+        app.navigationBars["Paramètres"].buttons["OK"].waitAndTap()
 
         addExpense("30000", category: "Alimentation")
         let skip = app.buttons["Ne pas enregistrer"]
         require(skip, "Le moment de réflexion doit s'afficher au-dessus du seuil")
-        skip.tap()
-        app.navigationBars.buttons["Annuler"].tap()
+        skip.waitAndTap()
+        app.navigationBars.buttons["Annuler"].waitAndTap()
 
         XCTAssertTrue(app.navigationBars["Dépenses"].waitForExistence(timeout: 5))
         XCTAssertFalse(amountText("30", "000").exists, "La dépense abandonnée ne doit pas être enregistrée")
@@ -115,23 +115,31 @@ final class RISEUITests: XCTestCase {
     func testUrgeResistedIsCounted() {
         launch()
         tab("Recovery")
-        button(containing: "J'ai envie de parier").tap()
-        app.buttons["Je me sens prêt à continuer"].tap()
-        app.buttons["Continuer"].tap()
-        button(containing: "Marcher 10 minutes").tap()
-        app.buttons["Continuer"].tap()
-        button(containing: "L'envie est passée").tap()
-        app.buttons["Enregistrer"].tap()
+        button(containing: "J'ai envie de parier").waitAndTap()
+        app.buttons["Je me sens prêt à continuer"].waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        button(containing: "Marcher 10 minutes").waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        button(containing: "L'envie est passée").waitAndTap()
+        app.buttons["Enregistrer"].waitAndTap()
         XCTAssertTrue(app.staticTexts["Bravo, tu as tenu bon."].waitForExistence(timeout: 5))
-        app.buttons["Fermer"].firstMatch.tap()
+        app.buttons["Fermer"].firstMatch.waitAndTap()
 
         XCTAssertTrue(app.staticTexts["1 sur 1"].waitForExistence(timeout: 5), "L'envie surmontée doit être comptée")
     }
 
     func testHomeBudgetCardOpensBudgets() {
         launch()
-        app.staticTexts["Solde budgétaire restant"].tap()
+        app.staticTexts["Solde budgétaire restant"].waitAndTap()
         XCTAssertTrue(app.navigationBars["Dépenses"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Budgets"].isSelected, "Le mode Budgets doit être affiché")
+    }
+}
+
+extension XCUIElement {
+    /// Attend que l'élément apparaisse (lancement, animation de feuille) avant de le toucher.
+    func waitAndTap(timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitForExistence(timeout: timeout), "Élément introuvable : \(self)", file: file, line: line)
+        tap()
     }
 }

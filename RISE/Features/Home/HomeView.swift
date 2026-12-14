@@ -8,7 +8,7 @@ struct HomeTab: View {
 
     var body: some View {
         NavigationStack {
-            HomeView(snapshot: .empty(userName: userName))
+            HomeView(snapshot: LaunchOptions.useDemoData ? .preview : .empty(userName: userName))
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {

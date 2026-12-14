@@ -57,6 +57,10 @@ struct MainTabView: View {
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
         }
+        .onAppear {
+            if let tab = LaunchOptions.initialTab { selection = tab }
+            if LaunchOptions.showSettings { isShowingSettings = true }
+        }
     }
 }
 

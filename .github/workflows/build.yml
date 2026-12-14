@@ -55,6 +55,38 @@ jobs:
             | tee xcodebuild.log | grep -E "error:|warning: .*RISE/|Test (Suite|Case)|✔|✘|\*\* (BUILD|TEST)" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
 
+      - name: Captures d'écran (clair et sombre)
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP="build/Build/Products/Debug-iphonesimulator/RISE.app"
+          BUNDLE="com.riseapp.RISE"
+          mkdir -p screenshots
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl install "$UDID" "$APP"
+          shot() {
+            local name="$1" appearance="$2"; shift 2
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BUNDLE" "$@"
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+          }
+          shot 01-accueil-clair light -demoData YES -initialTab home
+          shot 02-accueil-sombre dark -demoData YES -initialTab home
+          shot 03-accueil-vide-clair light -demoData NO -initialTab home
+          shot 04-parametres-clair light -initialTab home -showSettings YES
+          shot 05-parametres-sombre dark -initialTab home -showSettings YES
+          shot 06-recovery-sombre dark -initialTab recovery
+          ls -la screenshots
+
+      - name: Publier les captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-ecran
+          path: screenshots
+
       - name: Journal complet en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v4

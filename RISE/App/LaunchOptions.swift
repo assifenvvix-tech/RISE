@@ -1,0 +1,15 @@
+import Foundation
+
+/// Options de lancement utilisées pour les captures d'écran automatiques (compilation Debug uniquement).
+/// Exemple : `-demoData YES -initialTab home -showSettings YES`.
+enum LaunchOptions {
+    #if DEBUG
+    static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "demoData") }
+    static var initialTab: AppTab? { UserDefaults.standard.string(forKey: "initialTab").flatMap(AppTab.init(rawValue:)) }
+    static var showSettings: Bool { UserDefaults.standard.bool(forKey: "showSettings") }
+    #else
+    static let useDemoData = false
+    static let initialTab: AppTab? = nil
+    static let showSettings = false
+    #endif
+}

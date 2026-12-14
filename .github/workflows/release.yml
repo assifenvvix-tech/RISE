@@ -1,0 +1,82 @@
+name: Version installable
+
+# Produit RISE.ipa (non signé, à signer avec Sideloadly ou AltStore) et le projet Xcode prêt à ouvrir,
+# puis les publie dans « Releases » sur GitHub. Se lance à la main (onglet Actions) ou avec un tag v*.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Lire la version
+        id: version
+        run: |
+          VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION-build$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Compiler pour iPhone (Release, sans signature)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project RISE.xcodeproj \
+            -scheme RISE \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee release.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" release.log
+
+      - name: Fabriquer RISE.ipa
+        run: |
+          APP=build/Build/Products/Release-iphoneos/RISE.app
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry RISE.ipa Payload)
+          ls -lh out/RISE.ipa
+
+      - name: Fabriquer le projet Xcode prêt à ouvrir
+        run: |
+          mkdir -p out/RISE-projet
+          git archive HEAD | tar -x -C out/RISE-projet
+          cp -R RISE.xcodeproj out/RISE-projet/
+          (cd out && zip -qry RISE-projet-Xcode.zip RISE-projet)
+          ls -lh out/RISE-projet-Xcode.zip
+
+      - name: Publier dans Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > notes.md <<NOTES
+          RISE $VERSION (compilation $GITHUB_RUN_NUMBER, commit ${GITHUB_SHA::7}).
+
+          - **RISE.ipa** : l'app à installer sur l'iPhone avec Sideloadly (Windows) ou AltStore. Le fichier n'est pas signé : l'outil le signe avec ton identifiant Apple.
+          - **RISE-projet-Xcode.zip** : le code source avec le projet Xcode déjà généré, à ouvrir sur un Mac (Xcode 16 ou plus).
+
+          Guide complet : voir INSTALLATION.md dans le dépôt.
+          NOTES
+          gh release create "$TAG" out/RISE.ipa out/RISE-projet-Xcode.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "RISE $VERSION (compilation $GITHUB_RUN_NUMBER)" --notes-file notes.md

@@ -72,14 +72,20 @@ extension RiseBackup {
     /// Vérifie qu'un fichier (éventuellement modifié à la main) ne contient que des valeurs cohérentes :
     /// montants positifs et raisonnables, types d'opération connus, identifiants uniques.
     var hasValidContent: Bool {
-        let amounts: [Int64] = entries.map(\.amount) + budgetLines.map(\.amount)
-            + provisions.flatMap { [$0.totalAmount, $0.monthlyAmount] }
-            + goals.flatMap { [$0.targetAmount, $0.initialAmount] }
-            + alertRules.map(\.amount) + alertDecisions.flatMap { [$0.amount, $0.thresholdAmount] }
-            + recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount] } + urges.map(\.avoidedAmount)
+        var amounts: [Int64] = entries.map(\.amount)
+        amounts += budgetLines.map(\.amount)
+        amounts += provisions.flatMap { [$0.totalAmount, $0.monthlyAmount] }
+        amounts += goals.flatMap { [$0.targetAmount, $0.initialAmount] }
+        amounts += alertRules.map(\.amount)
+        amounts += alertDecisions.flatMap { [$0.amount, $0.thresholdAmount] }
+        amounts += recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount] }
+        amounts += urges.map(\.avoidedAmount)
         guard amounts.allSatisfy({ (0...Self.maxAmount).contains($0) }) else { return false }
         guard entries.allSatisfy({ EntryKind(rawValue: $0.kindRaw) != nil }) else { return false }
-        let ids = categories.map(\.uuid) + entries.map(\.uuid) + goals.map(\.uuid) + provisions.map(\.uuid)
+        var ids: [UUID] = categories.map(\.uuid)
+        ids += entries.map(\.uuid)
+        ids += goals.map(\.uuid)
+        ids += provisions.map(\.uuid)
         return Set(ids).count == ids.count
     }
 }

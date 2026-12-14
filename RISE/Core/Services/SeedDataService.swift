@@ -66,8 +66,13 @@ enum SeedDataService {
         let factor = currency.minorUnitsPerMajor
         for line in exampleBudget {
             guard let category = categories.first(where: { $0.name == line.category }) else { continue }
-            context.insert(BudgetLine(amount: line.amount * factor, startMonth: month, category: category))
+            if let existing = (category.budgetLines ?? []).first(where: { $0.startMonth == month }) {
+                existing.amount = line.amount * factor
+            } else {
+                context.insert(BudgetLine(amount: line.amount * factor, startMonth: month, category: category))
+            }
         }
+        let existingRent = try context.fetch(FetchDescriptor<Provision>()).contains { $0.name == "Loyer annuel" && !$0.isArchived }
         let rent = Provision(
             name: "Loyer annuel",
             symbolName: "house",
@@ -77,7 +82,7 @@ enum SeedDataService {
             recurrence: .yearly,
             startMonth: month
         )
-        context.insert(rent)
+        if !existingRent { context.insert(rent) }
         UserDefaults.standard.set(Int(exampleIncome * factor), forKey: SettingsKey.plannedMonthlyIncome)
         try context.save()
     }

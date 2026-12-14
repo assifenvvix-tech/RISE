@@ -1,12 +1,12 @@
+import SwiftData
 import SwiftUI
 
-/// Paramètres. Profil, devise et apparence fonctionnent déjà ;
-/// les autres rubriques sont branchées à l'étape 3 avec le stockage SwiftData.
+/// Paramètres de RISE.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("userName") private var userName = ""
-    @AppStorage("currencyCode") private var currencyCode = Currency.default.code
-    @AppStorage("appearance") private var appearance: AppearancePreference = .system
+    @AppStorage(SettingsKey.userName) private var userName = ""
+    @AppStorage(SettingsKey.currencyCode) private var currencyCode = Currency.default.code
+    @AppStorage(SettingsKey.appearance) private var appearance: AppearancePreference = .system
 
     var body: some View {
         NavigationStack {
@@ -15,6 +15,18 @@ struct SettingsView: View {
                     TextField("Ton prénom", text: $userName)
                         .textContentType(.givenName)
                         .submitLabel(.done)
+                }
+
+                Section("Budget et catégories") {
+                    NavigationLink { BudgetSettingsView() } label: {
+                        Label("Budget mensuel", systemImage: "chart.pie")
+                    }
+                    NavigationLink { CategoriesSettingsView() } label: {
+                        Label("Catégories", systemImage: "square.grid.2x2")
+                    }
+                    NavigationLink { AlertRulesView() } label: {
+                        Label("Seuils d'alerte", systemImage: "bell.badge")
+                    }
                 }
 
                 Section {
@@ -27,7 +39,19 @@ struct SettingsView: View {
                 } header: {
                     Text("Devise")
                 } footer: {
-                    Text("Exemple : \(MoneyFormatter.string(230_000 * Currency.with(code: currencyCode).minorUnitsPerMajor, currency: Currency.with(code: currencyCode)))")
+                    Text("Exemple : \(MoneyFormatter.string(230_000 * Currency.with(code: currencyCode).minorUnitsPerMajor, currency: Currency.with(code: currencyCode))). Changer de devise ne convertit pas les montants déjà saisis.")
+                }
+
+                Section("Notifications et confidentialité") {
+                    NavigationLink { NotificationSettingsView() } label: {
+                        Label("Notifications", systemImage: "bell")
+                    }
+                    NavigationLink { PrivacySettingsView() } label: {
+                        Label("Confidentialité et \(AppLockService.biometryName)", systemImage: "faceid")
+                    }
+                    NavigationLink { TrustedContactView() } label: {
+                        Label("Personne de confiance", systemImage: "person.2")
+                    }
                 }
 
                 Section("Apparence") {
@@ -39,13 +63,10 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section("À venir (étape 3)") {
-                    upcoming("Budget mensuel et catégories", systemImage: "square.grid.2x2")
-                    upcoming("Seuils d'alerte", systemImage: "bell.badge")
-                    upcoming("Notifications", systemImage: "bell")
-                    upcoming("Confidentialité et Face ID", systemImage: "faceid")
-                    upcoming("Personne de confiance", systemImage: "person.2")
-                    upcoming("Sauvegarde et export", systemImage: "square.and.arrow.up")
+                Section("Données") {
+                    NavigationLink { DataManagementView() } label: {
+                        Label("Sauvegarde et export", systemImage: "square.and.arrow.up")
+                    }
                 }
 
                 Section {
@@ -55,6 +76,10 @@ struct SettingsView: View {
                         Text("Your money. Your habits. Your future.")
                             .font(.footnote)
                             .foregroundStyle(RiseColor.inkSecondary)
+                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") · données stockées uniquement sur cet iPhone")
+                            .font(.caption2)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                            .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -69,11 +94,8 @@ struct SettingsView: View {
             }
         }
     }
-
-    private func upcoming(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .foregroundStyle(RiseColor.inkSecondary)
-    }
 }
 
-#Preview { SettingsView() }
+#Preview {
+    SettingsView().modelContainer(try! ModelContainerFactory.makeInMemory())
+}

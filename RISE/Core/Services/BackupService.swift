@@ -1,0 +1,296 @@
+import Foundation
+import SwiftData
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Sauvegarde complète de RISE (format JSON lisible), utilisée pour l'export et la restauration.
+struct RiseBackup: Codable, Equatable {
+    static let currentVersion = 1
+
+    struct Category: Codable, Equatable {
+        var uuid: UUID, name: String, symbolName: String, colorRaw: String, roleRaw: String, kindRaw: String
+        var sortOrder: Int, isArchived: Bool, createdAt: Date
+    }
+
+    struct Entry: Codable, Equatable {
+        var uuid: UUID, amount: Int64, kindRaw: String, date: Date, title: String, note: String
+        var createdAt: Date, updatedAt: Date
+        var categoryID: UUID?, goalID: UUID?, provisionID: UUID?
+    }
+
+    struct Line: Codable, Equatable {
+        var uuid: UUID, amount: Int64, startMonth: String, categoryID: UUID?
+    }
+
+    struct ProvisionData: Codable, Equatable {
+        var uuid: UUID, name: String, symbolName: String, totalAmount: Int64, monthlyAmount: Int64
+        var dueDate: Date?, recurrenceRaw: String, startMonth: String, autoDeposit: Bool, isArchived: Bool, createdAt: Date
+    }
+
+    struct Goal: Codable, Equatable {
+        var uuid: UUID, name: String, symbolName: String, colorRaw: String, targetAmount: Int64, initialAmount: Int64
+        var targetDate: Date?, isArchived: Bool, createdAt: Date
+    }
+
+    struct Rule: Codable, Equatable {
+        var uuid: UUID, amount: Int64, isEnabled: Bool, appliesToAllCategories: Bool, reflectionSeconds: Int
+        var message: String, createdAt: Date, categoryIDs: [UUID]
+    }
+
+    struct Decision: Codable, Equatable {
+        var uuid: UUID, date: Date, amount: Int64, categoryName: String, thresholdAmount: Int64, decisionRaw: String
+    }
+
+    struct Plan: Codable, Equatable {
+        var uuid: UUID, startDate: Date, modeRaw: String, weeklyLimit: Int64, usualBetAmount: Int64, personalGoals: String
+    }
+
+    struct Urge: Codable, Equatable {
+        var uuid: UUID, date: Date, intensity: Int, moodRaw: String, trigger: String, pauseCompleted: Bool
+        var alternative: String, outcomeRaw: String, avoidedAmount: Int64, note: String
+    }
+
+    var version: Int
+    var exportedAt: Date
+    var app: String = "RISE"
+    var settings: [String: String]
+    var categories: [Category]
+    var entries: [Entry]
+    var budgetLines: [Line]
+    var provisions: [ProvisionData]
+    var goals: [Goal]
+    var alertRules: [Rule]
+    var alertDecisions: [Decision]
+    var recoveryPlans: [Plan]
+    var urges: [Urge]
+}
+
+enum BackupError: LocalizedError {
+    case unreadable
+    case unsupportedVersion(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: "Ce fichier n'est pas une sauvegarde RISE valide."
+        case .unsupportedVersion(let version): "Cette sauvegarde (version \(version)) a été créée par une version plus récente de RISE."
+        }
+    }
+}
+
+/// Export et restauration des données.
+@MainActor
+enum BackupService {
+    // MARK: Réglages
+
+    private static let boolKeys: Set<String> = [
+        SettingsKey.biometricLockEnabled, SettingsKey.hideInAppSwitcher, SettingsKey.dailyReminderEnabled,
+        SettingsKey.weeklyReviewEnabled, SettingsKey.budgetAlertsEnabled, SettingsKey.largeExpenseNotificationsEnabled,
+        SettingsKey.goalRemindersEnabled, SettingsKey.recoveryEncouragementEnabled,
+    ]
+    private static let intKeys: Set<String> = [SettingsKey.plannedMonthlyIncome, SettingsKey.dailyReminderTime]
+
+    static func exportSettings(_ defaults: UserDefaults = .standard) -> [String: String] {
+        var result: [String: String] = [:]
+        for key in SettingsKey.exported {
+            guard let value = defaults.object(forKey: key) else { continue }
+            if boolKeys.contains(key) { result[key] = defaults.bool(forKey: key) ? "true" : "false" }
+            else if intKeys.contains(key) { result[key] = String(defaults.integer(forKey: key)) }
+            else { result[key] = "\(value)" }
+        }
+        return result
+    }
+
+    static func importSettings(_ settings: [String: String], into defaults: UserDefaults = .standard) {
+        for (key, value) in settings where SettingsKey.exported.contains(key) {
+            if boolKeys.contains(key) { defaults.set(value == "true", forKey: key) }
+            else if intKeys.contains(key) { defaults.set(Int(value) ?? 0, forKey: key) }
+            else { defaults.set(value, forKey: key) }
+        }
+    }
+
+    // MARK: Export
+
+    static func makeBackup(from context: ModelContext, defaults: UserDefaults = .standard, now: Date = .now) throws -> RiseBackup {
+        RiseBackup(
+            version: RiseBackup.currentVersion,
+            exportedAt: now,
+            settings: exportSettings(defaults),
+            categories: try context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)])).map {
+                .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, colorRaw: $0.colorRaw, roleRaw: $0.roleRaw, kindRaw: $0.kindRaw, sortOrder: $0.sortOrder, isArchived: $0.isArchived, createdAt: $0.createdAt)
+            },
+            entries: try context.fetch(FetchDescriptor<LedgerEntry>(sortBy: [SortDescriptor(\.date)])).map {
+                .init(uuid: $0.uuid, amount: $0.amount, kindRaw: $0.kindRaw, date: $0.date, title: $0.title, note: $0.note, createdAt: $0.createdAt, updatedAt: $0.updatedAt, categoryID: $0.category?.uuid, goalID: $0.goal?.uuid, provisionID: $0.provision?.uuid)
+            },
+            budgetLines: try context.fetch(FetchDescriptor<BudgetLine>()).map {
+                .init(uuid: $0.uuid, amount: $0.amount, startMonth: $0.startMonth, categoryID: $0.category?.uuid)
+            },
+            provisions: try context.fetch(FetchDescriptor<Provision>()).map {
+                .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, totalAmount: $0.totalAmount, monthlyAmount: $0.monthlyAmount, dueDate: $0.dueDate, recurrenceRaw: $0.recurrenceRaw, startMonth: $0.startMonth, autoDeposit: $0.autoDeposit, isArchived: $0.isArchived, createdAt: $0.createdAt)
+            },
+            goals: try context.fetch(FetchDescriptor<SavingsGoal>()).map {
+                .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, colorRaw: $0.colorRaw, targetAmount: $0.targetAmount, initialAmount: $0.initialAmount, targetDate: $0.targetDate, isArchived: $0.isArchived, createdAt: $0.createdAt)
+            },
+            alertRules: try context.fetch(FetchDescriptor<AlertRule>()).map {
+                .init(uuid: $0.uuid, amount: $0.amount, isEnabled: $0.isEnabled, appliesToAllCategories: $0.appliesToAllCategories, reflectionSeconds: $0.reflectionSeconds, message: $0.message, createdAt: $0.createdAt, categoryIDs: ($0.categories ?? []).map(\.uuid))
+            },
+            alertDecisions: try context.fetch(FetchDescriptor<AlertDecision>()).map {
+                .init(uuid: $0.uuid, date: $0.date, amount: $0.amount, categoryName: $0.categoryName, thresholdAmount: $0.thresholdAmount, decisionRaw: $0.decisionRaw)
+            },
+            recoveryPlans: try context.fetch(FetchDescriptor<RecoveryPlan>()).map {
+                .init(uuid: $0.uuid, startDate: $0.startDate, modeRaw: $0.modeRaw, weeklyLimit: $0.weeklyLimit, usualBetAmount: $0.usualBetAmount, personalGoals: $0.personalGoals)
+            },
+            urges: try context.fetch(FetchDescriptor<UrgeLog>()).map {
+                .init(uuid: $0.uuid, date: $0.date, intensity: $0.intensity, moodRaw: $0.moodRaw, trigger: $0.trigger, pauseCompleted: $0.pauseCompleted, alternative: $0.alternative, outcomeRaw: $0.outcomeRaw, avoidedAmount: $0.avoidedAmount, note: $0.note)
+            }
+        )
+    }
+
+    static func encode(_ backup: RiseBackup) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(backup)
+    }
+
+    static func decode(_ data: Data) throws -> RiseBackup {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let backup = try? decoder.decode(RiseBackup.self, from: data) else { throw BackupError.unreadable }
+        guard backup.version <= RiseBackup.currentVersion else { throw BackupError.unsupportedVersion(backup.version) }
+        return backup
+    }
+
+    /// Export CSV des opérations (séparateur « ; », lisible dans Excel en français).
+    static func makeCSV(from context: ModelContext, currency: Currency) throws -> Data {
+        let entries = try context.fetch(FetchDescriptor<LedgerEntry>(sortBy: [SortDescriptor(\.date)]))
+        let dateFormatter = ISO8601DateFormatter()
+        dateFormatter.formatOptions = [.withFullDate]
+        func field(_ text: String) -> String {
+            "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        var lines = ["Date;Type;Libellé;Catégorie;Objectif ou provision;Montant;Devise;Note"]
+        for entry in entries {
+            let amount = MoneyFormatter.decimalValue(entry.amount * entry.kind.sign, currency: currency)
+            lines.append([
+                dateFormatter.string(from: entry.date),
+                field(entry.kind.label),
+                field(entry.title),
+                field(entry.category?.name ?? ""),
+                field(entry.goal?.name ?? entry.provision?.name ?? ""),
+                "\(amount)".replacingOccurrences(of: ".", with: ","),
+                currency.code,
+                field(entry.note),
+            ].joined(separator: ";"))
+        }
+        return Data(("\u{FEFF}" + lines.joined(separator: "\r\n")).utf8)
+    }
+
+    // MARK: Restauration
+
+    /// Remplace toutes les données par celles de la sauvegarde.
+    static func restore(_ backup: RiseBackup, into context: ModelContext, defaults: UserDefaults = .standard) throws {
+        try deleteAll(in: context)
+
+        var categories: [UUID: BudgetCategory] = [:]
+        for item in backup.categories {
+            let category = BudgetCategory(name: item.name, symbolName: item.symbolName, color: CategoryColorToken(rawValue: item.colorRaw) ?? .slate, kind: CategoryKind(rawValue: item.kindRaw) ?? .expense, role: CategoryRole(rawValue: item.roleRaw) ?? .standard, sortOrder: item.sortOrder)
+            category.uuid = item.uuid
+            category.isArchived = item.isArchived
+            category.createdAt = item.createdAt
+            context.insert(category)
+            categories[item.uuid] = category
+        }
+        var goals: [UUID: SavingsGoal] = [:]
+        for item in backup.goals {
+            let goal = SavingsGoal(name: item.name, symbolName: item.symbolName, color: CategoryColorToken(rawValue: item.colorRaw) ?? .emerald, targetAmount: item.targetAmount, initialAmount: item.initialAmount, targetDate: item.targetDate)
+            goal.uuid = item.uuid
+            goal.isArchived = item.isArchived
+            goal.createdAt = item.createdAt
+            context.insert(goal)
+            goals[item.uuid] = goal
+        }
+        var provisions: [UUID: Provision] = [:]
+        for item in backup.provisions {
+            let provision = Provision(name: item.name, symbolName: item.symbolName, totalAmount: item.totalAmount, monthlyAmount: item.monthlyAmount, dueDate: item.dueDate, recurrence: ProvisionRecurrence(rawValue: item.recurrenceRaw) ?? .yearly, startMonth: item.startMonth)
+            provision.uuid = item.uuid
+            provision.autoDeposit = item.autoDeposit
+            provision.isArchived = item.isArchived
+            provision.createdAt = item.createdAt
+            context.insert(provision)
+            provisions[item.uuid] = provision
+        }
+        for item in backup.entries {
+            let entry = LedgerEntry(
+                amount: item.amount, kind: EntryKind(rawValue: item.kindRaw) ?? .expense, date: item.date, title: item.title, note: item.note,
+                category: item.categoryID.flatMap { categories[$0] }, goal: item.goalID.flatMap { goals[$0] }, provision: item.provisionID.flatMap { provisions[$0] }
+            )
+            entry.uuid = item.uuid
+            entry.createdAt = item.createdAt
+            entry.updatedAt = item.updatedAt
+            context.insert(entry)
+        }
+        for item in backup.budgetLines {
+            let line = BudgetLine(amount: item.amount, startMonth: item.startMonth, category: item.categoryID.flatMap { categories[$0] })
+            line.uuid = item.uuid
+            context.insert(line)
+        }
+        for item in backup.alertRules {
+            let rule = AlertRule(amount: item.amount, appliesToAllCategories: item.appliesToAllCategories, categories: item.categoryIDs.compactMap { categories[$0] }, reflectionSeconds: item.reflectionSeconds, message: item.message)
+            rule.uuid = item.uuid
+            rule.isEnabled = item.isEnabled
+            rule.createdAt = item.createdAt
+            context.insert(rule)
+        }
+        for item in backup.alertDecisions {
+            let decision = AlertDecision(date: item.date, amount: item.amount, categoryName: item.categoryName, thresholdAmount: item.thresholdAmount, decision: AlertDecisionKind(rawValue: item.decisionRaw) ?? .continued)
+            decision.uuid = item.uuid
+            context.insert(decision)
+        }
+        for item in backup.recoveryPlans {
+            let plan = RecoveryPlan(startDate: item.startDate, mode: RecoveryMode(rawValue: item.modeRaw) ?? .stop, weeklyLimit: item.weeklyLimit, usualBetAmount: item.usualBetAmount, personalGoals: item.personalGoals)
+            plan.uuid = item.uuid
+            context.insert(plan)
+        }
+        for item in backup.urges {
+            let urge = UrgeLog(date: item.date, intensity: item.intensity, mood: Mood(rawValue: item.moodRaw) ?? .calm, trigger: item.trigger, pauseCompleted: item.pauseCompleted, alternative: item.alternative, outcome: UrgeOutcome(rawValue: item.outcomeRaw) ?? .resisted, avoidedAmount: item.avoidedAmount, note: item.note)
+            urge.uuid = item.uuid
+            context.insert(urge)
+        }
+        try context.save()
+        importSettings(backup.settings, into: defaults)
+    }
+
+    /// Efface toutes les données SwiftData (objet par objet, pour respecter les relations).
+    static func deleteAll(in context: ModelContext) throws {
+        func purge<T: PersistentModel>(_ type: T.Type) throws {
+            for object in try context.fetch(FetchDescriptor<T>()) { context.delete(object) }
+        }
+        try purge(LedgerEntry.self)
+        try purge(BudgetLine.self)
+        try purge(AlertDecision.self)
+        try purge(AlertRule.self)
+        try purge(UrgeLog.self)
+        try purge(RecoveryPlan.self)
+        try purge(SavingsGoal.self)
+        try purge(Provision.self)
+        try purge(BudgetCategory.self)
+        try context.save()
+    }
+}
+
+/// Document exportable (JSON ou CSV) pour fileExporter.
+struct ExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json, .commaSeparatedText] }
+
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}

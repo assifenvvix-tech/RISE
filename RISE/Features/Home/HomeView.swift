@@ -1,24 +1,63 @@
+import SwiftData
 import SwiftUI
 
-/// Onglet Accueil : pile de navigation + bouton Paramètres.
-/// À l'étape 3, l'instantané sera calculé à partir des données SwiftData.
+/// Onglet Accueil : pile de navigation, bouton Paramètres et ajout rapide.
 struct HomeTab: View {
     @Binding var isShowingSettings: Bool
-    @AppStorage("userName") private var userName = ""
 
     var body: some View {
         NavigationStack {
-            HomeView(snapshot: LaunchOptions.useDemoData ? .preview : .empty(userName: userName))
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            isShowingSettings = true
-                        } label: {
-                            Image(systemName: "gearshape")
-                        }
-                        .accessibilityLabel("Paramètres")
-                    }
+            Group {
+                if LaunchOptions.useDemoData {
+                    HomeView(snapshot: .preview)
+                } else {
+                    HomeScreen()
                 }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isShowingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Paramètres")
+                }
+            }
+        }
+    }
+}
+
+/// Accueil branché sur les données.
+private struct HomeScreen: View {
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(SettingsKey.userName) private var userName = ""
+
+    @Query private var entries: [LedgerEntry]
+    @Query private var budgetLines: [BudgetLine]
+    @Query private var provisions: [Provision]
+    @Query private var goals: [SavingsGoal]
+    @Query private var urges: [UrgeLog]
+    @Query private var plans: [RecoveryPlan]
+
+    @State private var isAddingEntry = false
+
+    var body: some View {
+        HomeView(
+            snapshot: SnapshotBuilder().home(
+                userName: userName, entries: entries, budgetLines: budgetLines,
+                provisions: provisions, goals: goals, urges: urges, plan: plans.first
+            ),
+            onConfirmProvision: { item in
+                guard let provision = provisions.first(where: { $0.uuid == item.id }) else { return }
+                ProvisionActions.deposit(provision, in: modelContext)
+                try? modelContext.save()
+                Haptics.success()
+            },
+            onAddEntry: { isAddingEntry = true }
+        )
+        .sheet(isPresented: $isAddingEntry) {
+            EntryEditorView(entry: nil)
         }
     }
 }
@@ -27,6 +66,7 @@ struct HomeTab: View {
 struct HomeView: View {
     let snapshot: HomeSnapshot
     var onConfirmProvision: (PendingProvisionItem) -> Void = { _ in }
+    var onAddEntry: (() -> Void)? = nil
 
     @Environment(\.riseCurrency) private var currency
 
@@ -78,6 +118,16 @@ struct HomeView: View {
         }
         .background(RiseColor.background)
         .navigationTitle(greeting)
+        .safeAreaInset(edge: .bottom) {
+            if let onAddEntry {
+                Button(action: onAddEntry) {
+                    Label("Ajouter une opération", systemImage: "plus")
+                }
+                .buttonStyle(.risePrimary)
+                .padding(.horizontal, RiseSpacing.m)
+                .padding(.bottom, RiseSpacing.xs)
+            }
+        }
     }
 }
 

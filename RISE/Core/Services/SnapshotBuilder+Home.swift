@@ -1,0 +1,129 @@
+import Foundation
+import SwiftData
+
+extension SnapshotBuilder {
+    /// Date de départ du parcours Recovery : plan, sinon premier pari ou première envie.
+    func recoveryStart(plan: RecoveryPlan?, bets: [BetValue], urges: [UrgeValue]) -> Date? {
+        if let plan { return plan.startDate }
+        return (bets.map(\.date) + urges.map(\.date)).min()
+    }
+
+    func bets(from entries: [LedgerEntry]) -> [BetValue] {
+        entries
+            .filter { $0.kind == .expense && $0.category?.role == .betting }
+            .map { BetValue(date: $0.date, amount: $0.amount) }
+    }
+
+    func goalSaved(_ goal: SavingsGoal) -> Int64 {
+        calculator.goalSaved(goalID: goal.uuid, initialAmount: goal.initialAmount, entries: (goal.entries ?? []).map(\.value))
+    }
+
+    func provisionReserve(_ provision: Provision) -> Int64 {
+        calculator.provisionReserve(provisionID: provision.uuid, entries: (provision.entries ?? []).map(\.value))
+    }
+
+    func goalItem(_ goal: SavingsGoal) -> GoalItem {
+        GoalItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, color: goal.color, saved: goalSaved(goal), target: goal.targetAmount, targetDate: goal.targetDate)
+    }
+
+    func provisionItem(_ provision: Provision) -> ProvisionItem {
+        ProvisionItem(
+            id: provision.uuid, name: provision.name, systemImage: provision.symbolName,
+            reserve: provisionReserve(provision), totalAmount: provision.totalAmount,
+            monthlyAmount: provision.monthlyAmount, dueDate: provision.dueDate
+        )
+    }
+
+    /// Provisions dont la mensualité du mois n'a pas encore été versée.
+    func pendingProvisions(_ provisions: [Provision], now: Date = .now) -> [Provision] {
+        let monthKey = calendar.monthKey(for: now)
+        return provisions.filter { provision in
+            !provision.isArchived && provision.monthlyAmount > 0 && provision.startMonth <= monthKey
+                && !calculator.isProvisionDeposited(provisionID: provision.uuid, month: now, entries: (provision.entries ?? []).map(\.value))
+        }
+    }
+
+    // MARK: Accueil
+
+    func home(
+        userName: String,
+        now: Date = .now,
+        entries: [LedgerEntry],
+        budgetLines: [BudgetLine],
+        provisions: [Provision],
+        goals: [SavingsGoal],
+        urges: [UrgeLog],
+        plan: RecoveryPlan?
+    ) -> HomeSnapshot {
+        let values = entries.map(\.value)
+        let activeProvisions = provisions.filter { !$0.isArchived }
+        let activeGoals = goals.filter { !$0.isArchived }
+        let month = calculator.monthSummary(month: now, entries: values, lines: budgetLines.compactMap(\.value), provisions: activeProvisions.map(\.value))
+        let goalsInitial = goals.reduce(0) { $0 + $1.initialAmount }
+
+        let betValues = bets(from: entries)
+        let urgeValues = urges.map(\.value)
+        var recovery: RecoverySummary?
+        if let start = recoveryStart(plan: plan, bets: betValues, urges: urgeValues) {
+            recovery = RecoveryStatsService(calendar: calendar).summary(bets: betValues, urges: urgeValues, start: start, now: now)
+        }
+
+        return HomeSnapshot(
+            userName: userName,
+            period: AnalysisPeriod(.month, containing: now),
+            plannedBudget: month.plannedBudget,
+            currentSpending: month.currentSpending,
+            provisionDeposits: month.provisionDeposits,
+            income: month.income,
+            savingsTotal: calculator.totalSavings(entries: values, goalsInitialAmount: goalsInitial),
+            savingsThisMonth: month.netSavings,
+            provisionsTotal: activeProvisions.reduce(0) { $0 + provisionReserve($1) },
+            pendingProvisions: pendingProvisions(activeProvisions, now: now).map {
+                PendingProvisionItem(id: $0.uuid, name: $0.name, amount: $0.monthlyAmount)
+            },
+            goals: activeGoals
+                .sorted { $0.createdAt < $1.createdAt }
+                .map { goal in
+                    GoalProgressItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal), target: goal.targetAmount, targetDate: goal.targetDate)
+                },
+            recovery: recovery
+        )
+    }
+
+    // MARK: Objectifs
+
+    func goals(goals: [SavingsGoal], provisions: [Provision]) -> GoalsSnapshot {
+        GoalsSnapshot(
+            goals: goals.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }.map(goalItem),
+            provisions: provisions.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }.map(provisionItem)
+        )
+    }
+}
+
+/// Actions sur les provisions, partagées entre l'Accueil et l'onglet Objectifs.
+enum ProvisionActions {
+    /// Enregistre le versement mensuel d'une provision.
+    static func deposit(_ provision: Provision, amount: Int64? = nil, date: Date = .now, in context: ModelContext) {
+        context.insert(LedgerEntry(amount: amount ?? provision.monthlyAmount, kind: .provisionDeposit, date: date, title: provision.name, provision: provision))
+    }
+
+    /// Enregistre le paiement de la dépense provisionnée (ex. loyer annuel).
+    /// Pour une provision annuelle, l'échéance passe à l'année suivante.
+    static func pay(_ provision: Provision, amount: Int64, date: Date = .now, in context: ModelContext, calendar: Calendar = .rise) {
+        context.insert(LedgerEntry(amount: amount, kind: .provisionPayment, date: date, title: provision.name, provision: provision))
+        if provision.recurrence == .yearly, let due = provision.dueDate {
+            provision.dueDate = calendar.date(byAdding: .year, value: 1, to: due)
+        }
+    }
+
+    /// Verse automatiquement la mensualité des provisions en mode automatique (au lancement).
+    static func applyAutomaticDeposits(in context: ModelContext, now: Date = .now) throws {
+        let provisions = try context.fetch(FetchDescriptor<Provision>(predicate: #Predicate { $0.autoDeposit && !$0.isArchived }))
+        let pending = SnapshotBuilder().pendingProvisions(provisions, now: now)
+        guard !pending.isEmpty else { return }
+        for provision in pending {
+            deposit(provision, date: now, in: context)
+        }
+        try context.save()
+    }
+}

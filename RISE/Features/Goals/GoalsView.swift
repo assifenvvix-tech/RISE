@@ -1,19 +1,50 @@
+import SwiftData
 import SwiftUI
 
-/// Onglet Objectifs. Création, versements et historique sont branchés à l'étape 3.
+/// Onglet Objectifs : objectifs d'épargne et provisions, branchés sur SwiftData.
 struct GoalsTab: View {
     var body: some View {
         NavigationStack {
-            GoalsView(snapshot: LaunchOptions.useDemoData ? DemoData.goals : .empty)
+            if LaunchOptions.useDemoData {
+                GoalsView(snapshot: DemoData.goals)
+            } else {
+                GoalsScreen()
+            }
         }
+    }
+}
+
+private struct GoalsScreen: View {
+    @Query private var goals: [SavingsGoal]
+    @Query private var provisions: [Provision]
+
+    @State private var selectedGoal: SavingsGoal?
+    @State private var selectedProvision: Provision?
+    @State private var isCreatingGoal = false
+    @State private var isCreatingProvision = false
+
+    var body: some View {
+        GoalsView(
+            snapshot: SnapshotBuilder().goals(goals: goals, provisions: provisions),
+            onSelectGoal: { id in selectedGoal = goals.first { $0.uuid == id } },
+            onSelectProvision: { id in selectedProvision = provisions.first { $0.uuid == id } },
+            onAddGoal: { isCreatingGoal = true },
+            onAddProvision: { isCreatingProvision = true }
+        )
+        .navigationDestination(item: $selectedGoal) { GoalDetailView(goal: $0) }
+        .navigationDestination(item: $selectedProvision) { ProvisionDetailView(provision: $0) }
+        .sheet(isPresented: $isCreatingGoal) { GoalEditorView(goal: nil) }
+        .sheet(isPresented: $isCreatingProvision) { ProvisionEditorView(provision: nil) }
     }
 }
 
 /// Objectifs d'épargne et provisions.
 struct GoalsView: View {
     let snapshot: GoalsSnapshot
-
-    @Environment(\.riseCurrency) private var currency
+    var onSelectGoal: (UUID) -> Void = { _ in }
+    var onSelectProvision: (UUID) -> Void = { _ in }
+    var onAddGoal: (() -> Void)? = nil
+    var onAddProvision: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -31,14 +62,20 @@ struct GoalsView: View {
                 if snapshot.goals.isEmpty {
                     emptyCard("Crée un objectif : épargne de sécurité, voyage, voiture, logement…", systemImage: "target")
                 } else {
-                    ForEach(snapshot.goals) { GoalCard(goal: $0) }
+                    ForEach(snapshot.goals) { goal in
+                        Button { onSelectGoal(goal.id) } label: { GoalCard(goal: goal) }
+                            .buttonStyle(.plain)
+                    }
                 }
 
                 SectionHeader(title: "Provisions")
                 if snapshot.provisions.isEmpty {
                     emptyCard("Lisse une dépense future, comme le loyer annuel, en la mettant de côté chaque mois.", systemImage: "calendar.badge.clock")
                 } else {
-                    ForEach(snapshot.provisions) { ProvisionCard(provision: $0) }
+                    ForEach(snapshot.provisions) { provision in
+                        Button { onSelectProvision(provision.id) } label: { ProvisionCard(provision: provision) }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
             .padding(.horizontal, RiseSpacing.m)
@@ -46,6 +83,23 @@ struct GoalsView: View {
         }
         .background(RiseColor.background)
         .navigationTitle("Objectifs")
+        .toolbar {
+            if onAddGoal != nil || onAddProvision != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        if let onAddGoal {
+                            Button("Nouvel objectif", systemImage: "target", action: onAddGoal)
+                        }
+                        if let onAddProvision {
+                            Button("Nouvelle provision", systemImage: "calendar.badge.clock", action: onAddProvision)
+                        }
+                    } label: {
+                        Image(systemName: "plus").font(.body.weight(.semibold))
+                    }
+                    .accessibilityLabel("Ajouter")
+                }
+            }
+        }
     }
 
     private func emptyCard(_ text: String, systemImage: String) -> some View {

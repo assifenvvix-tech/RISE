@@ -139,3 +139,43 @@ struct StorageTests {
         #expect(food.entries?.count == 1)
     }
 }
+
+@Suite("Parcours Recovery")
+struct RecoveryStatsTests {
+    let stats = RecoveryStatsService()
+    let calendar = Calendar.rise
+
+    func day(_ offset: Int, from now: Date) -> Date {
+        calendar.date(byAdding: .day, value: offset, to: now)!
+    }
+
+    @Test("Jours sans pari comptés depuis le dernier pari")
+    func daysWithout() {
+        let now = Date.now
+        let bets = [BetValue(date: day(-30, from: now), amount: 5_000), BetValue(date: day(-12, from: now), amount: 5_000)]
+        #expect(stats.daysWithoutBet(bets: bets, start: day(-60, from: now), now: now) == 12)
+        #expect(stats.daysWithoutBet(bets: [], start: day(-5, from: now), now: now) == 5)
+    }
+
+    @Test("Une rechute remet le compteur à zéro sans effacer la plus longue série")
+    func relapseKeepsBestStreak() {
+        let now = Date.now
+        let start = day(-40, from: now)
+        let bets = [BetValue(date: day(-10, from: now), amount: 2_000), BetValue(date: now, amount: 1_000)]
+        #expect(stats.daysWithoutBet(bets: bets, start: start, now: now) == 0)
+        #expect(stats.longestStreak(bets: bets, start: start, now: now) == 30)
+    }
+
+    @Test("Envies surmontées et argent gardé")
+    func urges() {
+        let now = Date.now
+        let urges = [
+            UrgeValue(date: now, intensity: 4, mood: .stressed, outcome: .resisted, avoidedAmount: 10_000, alternative: ""),
+            UrgeValue(date: now, intensity: 2, mood: .bored, outcome: .resisted, avoidedAmount: 5_000, alternative: ""),
+            UrgeValue(date: now, intensity: 5, mood: .sad, outcome: .bet, avoidedAmount: 0, alternative: ""),
+        ]
+        let summary = stats.summary(bets: [], urges: urges, start: day(-3, from: now), now: now)
+        #expect(summary.urgesOvercome == 2)
+        #expect(summary.avoidedAmount == 15_000)
+    }
+}

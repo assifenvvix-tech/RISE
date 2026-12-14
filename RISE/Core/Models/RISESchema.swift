@@ -23,6 +23,10 @@ enum RISEMigrationPlan: SchemaMigrationPlan {
 enum ModelContainerFactory {
     /// Conteneur de l'app, stocké sur l'iPhone uniquement, fichiers protégés par le chiffrement iOS.
     static func makePersistent() throws -> ModelContainer {
+        // Le dossier Application Support n'existe pas toujours au premier lancement.
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        }
         let schema = Schema(versionedSchema: RISESchemaV1.self)
         let configuration = ModelConfiguration("RISE", schema: schema, isStoredInMemoryOnly: false, allowsSave: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, migrationPlan: RISEMigrationPlan.self, configurations: [configuration])

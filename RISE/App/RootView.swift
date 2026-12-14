@@ -11,6 +11,7 @@ struct RootView: View {
             .task {
                 do {
                     try SeedDataService.seedCategoriesIfNeeded(in: modelContext)
+                    try ProvisionActions.applyAutomaticDeposits(in: modelContext)
                 } catch {
                     assertionFailure("Seed failed: \(error)")
                 }

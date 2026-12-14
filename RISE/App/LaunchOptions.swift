@@ -7,9 +7,11 @@ enum LaunchOptions {
     static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "demoData") }
     static var initialTab: AppTab? { UserDefaults.standard.string(forKey: "initialTab").flatMap(AppTab.init(rawValue:)) }
     static var showSettings: Bool { UserDefaults.standard.bool(forKey: "showSettings") }
+    static var expensesMode: ExpensesMode? { UserDefaults.standard.string(forKey: "expensesMode").flatMap(ExpensesMode.init(rawValue:)) }
     #else
     static let useDemoData = false
     static let initialTab: AppTab? = nil
     static let showSettings = false
+    static let expensesMode: ExpensesMode? = nil
     #endif
 }

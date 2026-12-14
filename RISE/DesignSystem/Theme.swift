@@ -80,3 +80,25 @@ extension EnvironmentValues {
         set { self[CurrencyKey.self] = newValue }
     }
 }
+
+/// Couleurs proposées pour les catégories (choisies par l'utilisateur à l'étape 3).
+enum CategoryColorToken: String, CaseIterable, Identifiable, Codable, Sendable {
+    case emerald, gold, indigo, coral, sky, plum, teal, amber, slate, pink
+
+    var id: Self { self }
+
+    var color: Color {
+        switch self {
+        case .emerald: RiseColor.accent
+        case .gold: RiseColor.gold
+        case .indigo: RiseColor.recovery
+        case .coral: Color(red: 0.85, green: 0.42, blue: 0.36)
+        case .sky: Color(red: 0.27, green: 0.56, blue: 0.85)
+        case .plum: Color(red: 0.58, green: 0.38, blue: 0.70)
+        case .teal: Color(red: 0.18, green: 0.62, blue: 0.66)
+        case .amber: RiseColor.warning
+        case .slate: Color(red: 0.45, green: 0.50, blue: 0.56)
+        case .pink: Color(red: 0.86, green: 0.40, blue: 0.58)
+        }
+    }
+}

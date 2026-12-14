@@ -13,7 +13,15 @@ Le projet Xcode est généré à partir de `project.yml` avec [XcodeGen](https:/
   par GitHub Actions (onglet *Actions* du dépôt).
 - **Avec un Mac** : `brew install xcodegen && xcodegen generate`, puis ouvrir `RISE.xcodeproj`.
 
-Les instructions d'installation sur iPhone seront ajoutées à l'étape 6.
+- **Version installable** : le workflow *Version installable* (onglet *Actions*) produit `RISE.ipa`
+  et le projet Xcode prêt à ouvrir, publiés dans *Releases*.
+
+Installation sur iPhone depuis Windows : voir [INSTALLATION.md](INSTALLATION.md).
+
+## Tests
+
+- `RISETests` : 70 tests des calculs, des alertes, des notifications programmées et de la sauvegarde.
+- `RISEUITests` : 5 parcours joués sur simulateur (premier lancement, saisie, seuil d'alerte, envie de parier, navigation).
 
 ## Organisation
 
@@ -24,4 +32,5 @@ RISE/DesignSystem   couleurs, typographie, composants
 RISE/Features       un dossier par rubrique (Accueil, Dépenses, Recovery, Objectifs, Analyses, Paramètres)
 RISE/Resources      couleurs clair/sombre, icône
 RISETests           tests automatiques (Swift Testing)
+RISEUITests         tests d'interface (XCUITest)
 ```

@@ -28,9 +28,28 @@ final class RISEUITests: XCTestCase {
         let categoryButton = button(containing: category)
         XCTAssertTrue(categoryButton.waitForExistence(timeout: 5))
         categoryButton.tap()
-        amountField.tap()
-        app.typeText(amount)
+        typeAmount(amount)
         app.navigationBars.buttons["Enregistrer"].tap()
+    }
+
+    /// Tape un montant chiffre par chiffre : le champ insère les séparateurs de milliers pendant la saisie.
+    private func typeAmount(_ digits: String) {
+        amountField.tap()
+        let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        for digit in digits {
+            if keyboard {
+                app.keyboards.keys[String(digit)].tap()
+            } else {
+                app.typeText(String(digit))
+                usleep(300_000)
+            }
+        }
+    }
+
+    /// Vérifie un élément ; en cas d'échec, affiche l'arborescence de l'écran pour le diagnostic.
+    private func require(_ element: XCUIElement, _ message: String, timeout: TimeInterval = 5) {
+        if !element.waitForExistence(timeout: timeout) { print("HIERARCHY-DUMP\n" + app.debugDescription) }
+        XCTAssertTrue(element.exists, message)
     }
 
     private var amountField: XCUIElement {
@@ -64,7 +83,7 @@ final class RISEUITests: XCTestCase {
         launch()
         addExpense("18500", category: "Alimentation")
 
-        XCTAssertTrue(amountText("18", "500").waitForExistence(timeout: 5), "La dépense doit apparaître dans l'historique")
+        require(amountText("18", "500"), "La dépense doit apparaître dans l'historique")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alimentation'")).firstMatch.exists)
 
         tab("Accueil")
@@ -77,17 +96,15 @@ final class RISEUITests: XCTestCase {
         button(containing: "Seuils d'alerte").tap()
         app.navigationBars["Seuils d'alerte"].buttons["Nouveau seuil"].tap()
         XCTAssertTrue(amountField.waitForExistence(timeout: 5))
-        amountField.tap()
-        app.typeText("20000")
+        typeAmount("20000")
         app.navigationBars.buttons["Enregistrer"].tap()
-        XCTAssertTrue(amountText("20", "000").waitForExistence(timeout: 5), "Le seuil doit apparaître dans la liste")
+        require(amountText("20", "000"), "Le seuil doit apparaître dans la liste")
         app.navigationBars["Seuils d'alerte"].buttons.element(boundBy: 0).tap()
         app.navigationBars["Paramètres"].buttons["OK"].tap()
 
         addExpense("30000", category: "Alimentation")
         let skip = app.buttons["Ne pas enregistrer"]
-        if !skip.waitForExistence(timeout: 5) { print("HIERARCHY-DUMP\n" + app.debugDescription) }
-        XCTAssertTrue(skip.exists, "Le moment de réflexion doit s'afficher au-dessus du seuil")
+        require(skip, "Le moment de réflexion doit s'afficher au-dessus du seuil")
         skip.tap()
         app.navigationBars.buttons["Annuler"].tap()
 

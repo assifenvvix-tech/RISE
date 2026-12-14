@@ -1,13 +1,34 @@
+import SwiftData
 import SwiftUI
 
-/// Onglet Analyses. Les agrégats réels sont calculés à l'étape 3 (AnalyticsService).
+/// Onglet Analyses, branché sur SwiftData.
 struct AnalyticsTab: View {
-    @State private var period = AnalysisPeriod(.year)
+    @State private var period = AnalysisPeriod(.month)
 
     var body: some View {
         NavigationStack {
-            AnalyticsView(snapshot: LaunchOptions.useDemoData ? DemoData.analytics : .empty, period: $period)
+            if LaunchOptions.useDemoData {
+                AnalyticsView(snapshot: DemoData.analytics, period: $period)
+            } else {
+                AnalyticsScreen(period: $period)
+            }
         }
+    }
+}
+
+private struct AnalyticsScreen: View {
+    @Binding var period: AnalysisPeriod
+
+    @Query private var entries: [LedgerEntry]
+    @Query private var categories: [BudgetCategory]
+    @Query private var budgetLines: [BudgetLine]
+    @Query private var goals: [SavingsGoal]
+
+    var body: some View {
+        AnalyticsView(
+            snapshot: SnapshotBuilder().analytics(period: period, entries: entries, categories: categories, budgetLines: budgetLines, goals: goals),
+            period: $period
+        )
     }
 }
 
@@ -43,20 +64,26 @@ struct AnalyticsView: View {
 
     @ViewBuilder
     private var charts: some View {
-        ChartCard(title: "Répartition des dépenses", subtitle: topCategoryText) {
-            CategoryBreakdownChart(shares: snapshot.categoryShares)
+        if !snapshot.categoryShares.isEmpty {
+            ChartCard(title: "Répartition des dépenses", subtitle: topCategoryText) {
+                CategoryBreakdownChart(shares: snapshot.categoryShares)
+            }
         }
         ChartCard(title: "Dépenses et revenus", subtitle: "Par mois") {
             MonthlySpendingChart(spending: snapshot.monthlySpending, income: snapshot.monthlyIncome)
         }
-        ChartCard(title: "Budget prévu et réel", subtitle: "Ce mois-ci, par catégorie") {
-            BudgetVsActualChart(items: snapshot.budgetComparisons)
+        if !snapshot.budgetComparisons.isEmpty {
+            ChartCard(title: "Budget prévu et réel", subtitle: period.granularity == .year ? "Dernier mois de la période, par catégorie" : "Par catégorie") {
+                BudgetVsActualChart(items: snapshot.budgetComparisons)
+            }
         }
         ChartCard(title: "Épargne", subtitle: savingsText) {
             SavingsEvolutionChart(points: snapshot.savings)
         }
-        ChartCard(title: "Paris sportifs", subtitle: bettingText) {
-            BettingTrendChart(points: snapshot.betting)
+        if !snapshot.betting.isEmpty {
+            ChartCard(title: "Paris sportifs", subtitle: bettingText) {
+                BettingTrendChart(points: snapshot.betting)
+            }
         }
         if !snapshot.goals.isEmpty {
             ChartCard(title: "Objectifs", subtitle: "Progression vers chaque cible") {

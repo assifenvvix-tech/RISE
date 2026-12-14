@@ -179,3 +179,32 @@ struct RecoveryStatsTests {
         #expect(summary.avoidedAmount == 15_000)
     }
 }
+
+@Suite("Analyses")
+@MainActor
+struct AnalyticsTests {
+    @Test("Répartition et budget prévu/réel calculés depuis les vraies opérations")
+    func analyticsFromEntries() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
+        try SeedDataService.applyExampleBudget(in: context, currency: .xof)
+        let categories = try context.fetch(FetchDescriptor<BudgetCategory>())
+        let food = try #require(categories.first { $0.name == "Alimentation" })
+        let betting = try #require(categories.first { $0.role == .betting })
+        context.insert(LedgerEntry(amount: 40_000, kind: .expense, category: food))
+        context.insert(LedgerEntry(amount: 5_000, kind: .expense, category: betting))
+        try context.save()
+
+        let snapshot = SnapshotBuilder().analytics(
+            period: AnalysisPeriod(.month),
+            entries: try context.fetch(FetchDescriptor<LedgerEntry>()),
+            categories: categories,
+            budgetLines: try context.fetch(FetchDescriptor<BudgetLine>()),
+            goals: []
+        )
+        #expect(snapshot.totalSpending == 45_000)
+        #expect(snapshot.budgetComparisons.first { $0.name == "Alimentation" }?.planned == 240_000)
+        #expect(snapshot.budgetComparisons.first { $0.name == "Alimentation" }?.actual == 40_000)
+        #expect(snapshot.betting.last?.value == 5_000)
+    }
+}

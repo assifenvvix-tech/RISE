@@ -14,18 +14,76 @@ enum ExpensesMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Onglet Dépenses. Les données réelles et la saisie sont branchées à l'étape 3.
+/// Onglet Dépenses : historique, saisie et budgets par catégorie, branchés sur SwiftData.
 struct ExpensesTab: View {
     @State private var period = AnalysisPeriod(.month)
     @State private var mode: ExpensesMode = LaunchOptions.expensesMode ?? .history
 
     var body: some View {
         NavigationStack {
-            ExpensesView(
-                snapshot: LaunchOptions.useDemoData ? DemoData.expenses : .empty,
-                period: $period,
-                mode: $mode
-            )
+            if LaunchOptions.useDemoData {
+                ExpensesView(snapshot: DemoData.expenses, period: $period, mode: $mode)
+            } else {
+                ExpensesScreen(period: $period, mode: $mode)
+            }
+        }
+    }
+}
+
+/// Version branchée sur les données : lit SwiftData et ouvre les éditeurs.
+private struct ExpensesScreen: View {
+    @Binding var period: AnalysisPeriod
+    @Binding var mode: ExpensesMode
+
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \LedgerEntry.date, order: .reverse) private var entries: [LedgerEntry]
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @Query private var budgetLines: [BudgetLine]
+
+    @State private var editor: EditorTarget?
+    @State private var budgetCategory: BudgetCategory?
+
+    var body: some View {
+        ExpensesView(
+            snapshot: SnapshotBuilder().expenses(period: period, entries: entries, categories: categories, budgetLines: budgetLines),
+            period: $period,
+            mode: $mode,
+            onAdd: { editor = .new },
+            onSelectEntry: { id in
+                if let entry = entries.first(where: { $0.uuid == id }) { editor = .edit(entry) }
+            },
+            onDeleteEntry: { id in
+                if let entry = entries.first(where: { $0.uuid == id }) {
+                    modelContext.delete(entry)
+                    try? modelContext.save()
+                }
+            },
+            onSelectBudget: { id in
+                budgetCategory = categories.first { $0.uuid == id }
+            }
+        )
+        .sheet(item: $editor) { target in
+            switch target {
+            case .new: EntryEditorView(entry: nil)
+            case .edit(let entry): EntryEditorView(entry: entry)
+            }
+        }
+        .sheet(item: $budgetCategory) { category in
+            CategoryBudgetEditor(category: category)
+                .presentationDetents([.medium])
+        }
+    }
+}
+
+/// Cible de l'éditeur d'opération.
+enum EditorTarget: Identifiable {
+    case new
+    case edit(LedgerEntry)
+
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .edit(let entry): entry.uuid.uuidString
         }
     }
 }
@@ -35,8 +93,10 @@ struct ExpensesView: View {
     let snapshot: ExpensesSnapshot
     @Binding var period: AnalysisPeriod
     @Binding var mode: ExpensesMode
-
-    @Environment(\.riseCurrency) private var currency
+    var onAdd: (() -> Void)? = nil
+    var onSelectEntry: (UUID) -> Void = { _ in }
+    var onDeleteEntry: (UUID) -> Void = { _ in }
+    var onSelectBudget: (UUID) -> Void = { _ in }
 
     var body: some View {
         List {
@@ -66,6 +126,17 @@ struct ExpensesView: View {
         .scrollContentBackground(.hidden)
         .background(RiseColor.background)
         .navigationTitle("Dépenses")
+        .toolbar {
+            if let onAdd {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: onAdd) {
+                        Image(systemName: "plus")
+                            .font(.body.weight(.semibold))
+                    }
+                    .accessibilityLabel("Ajouter une opération")
+                }
+            }
+        }
     }
 
     private var summary: some View {
@@ -92,14 +163,20 @@ struct ExpensesView: View {
                 ContentUnavailableView {
                     Label("Aucune opération", systemImage: "list.bullet.rectangle")
                 } description: {
-                    Text("Tes dépenses et revenus de la période apparaîtront ici.")
+                    Text("Touche + pour enregistrer une dépense ou un revenu.")
                 }
                 .listRowBackground(Color.clear)
             }
         } else {
             ForEach(snapshot.entriesByDay, id: \.day) { group in
                 Section {
-                    ForEach(group.entries) { EntryRow(entry: $0) }
+                    ForEach(group.entries) { item in
+                        Button { onSelectEntry(item.id) } label: { EntryRow(entry: item) }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                Button("Supprimer", role: .destructive) { onDeleteEntry(item.id) }
+                            }
+                    }
                 } header: {
                     Text(dayTitle(group.day))
                 }
@@ -120,7 +197,10 @@ struct ExpensesView: View {
             }
         } else {
             Section("Ce mois-ci") {
-                ForEach(snapshot.budgets) { CategoryBudgetRow(item: $0) }
+                ForEach(snapshot.budgets) { item in
+                    Button { onSelectBudget(item.id) } label: { CategoryBudgetRow(item: item) }
+                        .buttonStyle(.plain)
+                }
             }
         }
     }

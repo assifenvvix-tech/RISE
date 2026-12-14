@@ -14,22 +14,32 @@ struct CategoryBudgetRow: View {
                     Text(item.name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(RiseColor.ink)
-                    Text("\(MoneyFormatter.string(item.spent, currency: currency)) sur \(MoneyFormatter.string(item.budget, currency: currency))")
+                    Text(item.budget > 0
+                        ? "\(MoneyFormatter.string(item.spent, currency: currency)) sur \(MoneyFormatter.string(item.budget, currency: currency))"
+                        : "\(MoneyFormatter.string(item.spent, currency: currency)) dépensés · pas de budget")
                         .font(.caption)
                         .foregroundStyle(RiseColor.inkSecondary)
                         .monospacedDigit()
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(MoneyFormatter.string(abs(item.remaining), currency: currency))
-                        .font(.riseAmountSmall)
-                        .foregroundStyle(item.remaining < 0 ? RiseColor.critical : RiseColor.ink)
-                    Text(item.remaining < 0 ? "dépassé" : "restant")
-                        .font(.caption2)
-                        .foregroundStyle(RiseColor.inkSecondary)
+                if item.budget > 0 {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(MoneyFormatter.string(abs(item.remaining), currency: currency))
+                            .font(.riseAmountSmall)
+                            .foregroundStyle(item.remaining < 0 ? RiseColor.critical : RiseColor.ink)
+                        Text(item.remaining < 0 ? "dépassé" : "restant")
+                            .font(.caption2)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                    }
+                } else {
+                    Text("Définir")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(RiseColor.accent)
                 }
             }
-            RiseProgressBar(value: item.ratio, tint: RiseColor.usage(item.ratio), height: 6)
+            if item.budget > 0 {
+                RiseProgressBar(value: item.ratio, tint: RiseColor.usage(item.ratio), height: 6)
+            }
         }
         .accessibilityElement(children: .combine)
     }

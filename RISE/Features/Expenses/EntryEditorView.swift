@@ -1,0 +1,257 @@
+import SwiftData
+import SwiftUI
+
+/// Ajout ou modification d'une dépense ou d'un revenu.
+/// Avant l'enregistrement, les seuils d'alerte sont vérifiés et peuvent proposer un moment de réflexion.
+struct EntryEditorView: View {
+    /// Opération à modifier, ou `nil` pour une nouvelle opération.
+    let entry: LedgerEntry?
+    var initialKind: EntryKind = .expense
+    var initialCategory: BudgetCategory? = nil
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.riseCurrency) private var currency
+
+    @Query(filter: #Predicate<BudgetCategory> { !$0.isArchived }, sort: \BudgetCategory.sortOrder)
+    private var categories: [BudgetCategory]
+    @Query private var alertRules: [AlertRule]
+
+    @State private var kind: EntryKind = .expense
+    @State private var amountText = ""
+    @State private var title = ""
+    @State private var note = ""
+    @State private var date = Date.now
+    @State private var category: BudgetCategory?
+    @State private var pendingAlert: AlertRuleValue?
+    @State private var isConfirmingDelete = false
+    @State private var didLoad = false
+    @State private var errorMessage: String?
+
+    private var isEditing: Bool { entry != nil }
+    /// Seuls les dépenses et revenus se modifient ici ; l'épargne et les provisions ont leurs propres écrans.
+    private var isKindEditable: Bool { entry == nil || entry?.kind == .expense || entry?.kind == .income }
+
+    private var categoryKind: CategoryKind { kind == .income ? .income : .expense }
+    private var visibleCategories: [BudgetCategory] {
+        categories.filter { $0.kind == categoryKind && $0.role != .savings }
+    }
+
+    private var amount: Int64? { MoneyFormatter.parse(amountText, currency: currency) }
+    private var canSave: Bool {
+        guard let amount, amount > 0 else { return false }
+        return !isKindEditable || category != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if isKindEditable && !isEditing {
+                    Section {
+                        Picker("Type", selection: $kind) {
+                            Text("Dépense").tag(EntryKind.expense)
+                            Text("Revenu").tag(EntryKind.income)
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                }
+
+                Section {
+                    AmountField(text: $amountText)
+                        .padding(.vertical, RiseSpacing.s)
+                }
+
+                if isKindEditable {
+                    Section("Catégorie") {
+                        CategoryGrid(categories: visibleCategories, selection: $category)
+                            .listRowInsets(EdgeInsets(top: RiseSpacing.s, leading: RiseSpacing.s, bottom: RiseSpacing.s, trailing: RiseSpacing.s))
+                    }
+                } else if let entry {
+                    Section {
+                        LabeledContent("Type", value: entry.kind.label)
+                        if let name = entry.goal?.name ?? entry.provision?.name {
+                            LabeledContent("Pour", value: name)
+                        }
+                    }
+                }
+
+                Section {
+                    TextField(kind == .income ? "Libellé (ex. salaire de décembre)" : "Libellé (ex. marché, plein d'essence)", text: $title)
+                    DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86_400 * 366))
+                    TextField("Note (facultatif)", text: $note, axis: .vertical)
+                        .lineLimit(1...4)
+                }
+
+                if isEditing {
+                    Section {
+                        Button("Supprimer l'opération", role: .destructive) { isConfirmingDelete = true }
+                    }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer", action: attemptSave)
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear(perform: load)
+            .onChange(of: kind) { _, _ in
+                if category?.kind != categoryKind { category = nil }
+            }
+            .sheet(item: Binding(get: { pendingAlert.map(IdentifiedAlert.init) }, set: { pendingAlert = $0?.rule })) { item in
+                ReflectionSheet(
+                    amount: amount ?? 0,
+                    categoryName: category?.name ?? "",
+                    rule: item.rule,
+                    onContinue: {
+                        logDecision(.continued, rule: item.rule)
+                        pendingAlert = nil
+                        save()
+                    },
+                    onCancel: {
+                        logDecision(.cancelled, rule: item.rule)
+                        pendingAlert = nil
+                    }
+                )
+                .presentationDetents([.large])
+            }
+            .confirmationDialog("Supprimer cette opération ?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                Button("Supprimer", role: .destructive, action: deleteEntry)
+            } message: {
+                Text("Elle disparaîtra de l'historique et des calculs.")
+            }
+            .alert("Enregistrement impossible", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private var navigationTitle: String {
+        if let entry { return "Modifier · \(entry.kind.label.lowercased())" }
+        return kind == .income ? "Nouveau revenu" : "Nouvelle dépense"
+    }
+
+    private func load() {
+        guard !didLoad else { return }
+        didLoad = true
+        if let entry {
+            kind = entry.kind
+            amountText = MoneyFormatter.inputString(entry.amount, currency: currency)
+            title = entry.title
+            note = entry.note
+            date = entry.date
+            category = entry.category
+        } else {
+            kind = initialKind
+            category = initialCategory
+        }
+    }
+
+    private func attemptSave() {
+        guard let amount, amount > 0 else { return }
+        let previous = (entry?.kind == kind) ? entry?.amount : nil
+        let categoryChanged = entry != nil && entry?.category?.uuid != category?.uuid
+        if let rule = AlertEvaluator.triggeredRule(
+            amount: amount,
+            kind: kind,
+            categoryID: category?.uuid,
+            previousAmount: categoryChanged ? nil : previous,
+            rules: alertRules.map(\.value)
+        ) {
+            pendingAlert = rule
+        } else {
+            save()
+        }
+    }
+
+    private func save() {
+        guard let amount, amount > 0 else { return }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let entry {
+            entry.amount = amount
+            entry.title = trimmedTitle
+            entry.note = trimmedNote
+            entry.date = date
+            if isKindEditable { entry.category = category }
+            entry.updatedAt = .now
+        } else {
+            let newEntry = LedgerEntry(amount: amount, kind: kind, date: date, title: trimmedTitle, note: trimmedNote, category: category)
+            modelContext.insert(newEntry)
+        }
+        do {
+            try modelContext.save()
+            Haptics.success()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func logDecision(_ decision: AlertDecisionKind, rule: AlertRuleValue) {
+        modelContext.insert(AlertDecision(amount: amount ?? 0, categoryName: category?.name ?? "", thresholdAmount: rule.amount, decision: decision))
+        try? modelContext.save()
+    }
+
+    private func deleteEntry() {
+        guard let entry else { return }
+        modelContext.delete(entry)
+        try? modelContext.save()
+        dismiss()
+    }
+}
+
+/// Enveloppe identifiable pour présenter une alerte en feuille.
+private struct IdentifiedAlert: Identifiable {
+    let rule: AlertRuleValue
+    var id: UUID { rule.id }
+}
+
+/// Grille de sélection de catégorie.
+struct CategoryGrid: View {
+    let categories: [BudgetCategory]
+    @Binding var selection: BudgetCategory?
+
+    private let columns = [GridItem(.adaptive(minimum: 78), spacing: RiseSpacing.xs)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: RiseSpacing.s) {
+            ForEach(categories) { category in
+                let isSelected = selection?.uuid == category.uuid
+                Button {
+                    selection = category
+                    Haptics.selection()
+                } label: {
+                    VStack(spacing: 6) {
+                        CategoryIcon(systemImage: category.symbolName, tint: category.color.color, size: 40)
+                            .overlay(
+                                Circle().strokeBorder(category.color.color, lineWidth: isSelected ? 2 : 0)
+                            )
+                        Text(category.name)
+                            .font(.caption2.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? RiseColor.ink : RiseColor.inkSecondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .frame(height: 28, alignment: .top)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .background(isSelected ? category.color.color.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: RiseRadius.chip, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(category.name)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+    }
+}

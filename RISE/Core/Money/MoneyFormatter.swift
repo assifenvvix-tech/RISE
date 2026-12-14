@@ -75,4 +75,39 @@ enum MoneyFormatter {
         guard number.compare(NSDecimalNumber(value: Int64.max)) != .orderedDescending else { return nil }
         return number.int64Value
     }
+
+    /// Reformate une saisie en cours (« 230000 » devient « 230 000 ») sans changer sa valeur.
+    static func formatInput(_ text: String, currency: Currency) -> String {
+        var integerDigits = ""
+        var fraction: String?
+        for character in text {
+            if character.isASCII && character.isNumber {
+                if fraction != nil {
+                    if fraction!.count < currency.fractionDigits { fraction!.append(character) }
+                } else {
+                    integerDigits.append(character)
+                }
+            } else if (character == "," || character == ".") && currency.fractionDigits > 0 && fraction == nil {
+                fraction = ""
+            }
+        }
+        while integerDigits.count > 1 && integerDigits.hasPrefix("0") { integerDigits.removeFirst() }
+        if integerDigits.count > 15 { integerDigits = String(integerDigits.prefix(15)) }
+        var grouped = ""
+        for (index, character) in integerDigits.reversed().enumerated() {
+            if index > 0 && index % 3 == 0 { grouped.append("\u{202F}") }
+            grouped.append(character)
+        }
+        grouped = String(grouped.reversed())
+        if let fraction {
+            return (grouped.isEmpty ? "0" : grouped) + "," + fraction
+        }
+        return grouped
+    }
+
+    /// Texte de saisie correspondant à un montant existant (pour la modification).
+    static func inputString(_ minorUnits: Int64, currency: Currency) -> String {
+        guard minorUnits > 0 else { return "" }
+        return formatInput(number(minorUnits, currency: currency), currency: currency)
+    }
 }

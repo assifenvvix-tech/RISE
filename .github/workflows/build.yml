@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build-and-test:
     runs-on: macos-15
@@ -86,6 +89,19 @@ jobs:
         with:
           name: captures-ecran
           path: screenshots
+
+      - name: Enregistrer les captures sur la branche « captures »
+        if: github.event_name != 'pull_request'
+        run: |
+          SHA="${GITHUB_SHA::7}"
+          cd screenshots
+          git init -q -b captures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '# Captures de RISE\n\nGénérées automatiquement depuis le commit %s.\n' "$SHA" > README.md
+          git add -A
+          git commit -qm "Captures d'écran du commit $SHA"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" captures
 
       - name: Journal complet en cas d'échec
         if: failure()

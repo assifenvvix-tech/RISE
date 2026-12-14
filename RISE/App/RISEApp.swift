@@ -10,6 +10,8 @@ struct RISEApp: App {
     private let startupError: String?
 
     init() {
+        // Avant la fin du lancement, pour gérer aussi un lancement par une notification.
+        NotificationService.installForegroundPresenter()
         do {
             container = try ModelContainerFactory.makePersistent()
             startupError = nil

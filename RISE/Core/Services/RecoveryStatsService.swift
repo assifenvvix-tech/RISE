@@ -136,3 +136,39 @@ struct RecoveryStatsService: Sendable {
         return symbols[weekday - 1]
     }
 }
+
+/// Effet d'un nouveau pari sur le parcours Recovery, affiché avant de l'enregistrer.
+struct BetImpact: Equatable, Sendable {
+    /// Jours sans pari avant ce pari.
+    var streakBefore: Int
+    /// Jours sans pari après ce pari (0 si le pari est daté d'aujourd'hui).
+    var streakAfter: Int
+    /// Limite hebdomadaire du plan « réduire », si définie.
+    var weeklyLimit: Int64?
+    /// Mises de la semaine du pari, sans lui.
+    var weekSpentBefore: Int64
+    /// Mises de la semaine du pari, avec lui.
+    var weekSpentAfter: Int64
+
+    var resetsStreak: Bool { streakAfter < streakBefore }
+    var exceedsLimit: Bool { weeklyLimit.map { weekSpentAfter > $0 } ?? false }
+}
+
+extension RecoveryStatsService {
+    /// Calcule l'effet d'un pari de `amount` daté de `date` (`start` : début du parcours Recovery, nil s'il n'a pas commencé).
+    func betImpact(amount: Int64, date: Date, bets: [BetValue], start: Date?, weeklyLimit: Int64?, now: Date = .now) -> BetImpact {
+        let newBet = BetValue(date: date, amount: amount)
+        let week = calendar.dateInterval(of: .weekOfYear, for: date)
+        func weekTotal(_ list: [BetValue]) -> Int64 {
+            guard let week else { return 0 }
+            return list.filter { $0.date >= week.start && $0.date < week.end }.reduce(0) { $0 + $1.amount }
+        }
+        return BetImpact(
+            streakBefore: start.map { daysWithoutBet(bets: bets, start: $0, now: now) } ?? 0,
+            streakAfter: daysWithoutBet(bets: bets + [newBet], start: min(start ?? date, date), now: now),
+            weeklyLimit: (weeklyLimit ?? 0) > 0 ? weeklyLimit : nil,
+            weekSpentBefore: weekTotal(bets),
+            weekSpentAfter: weekTotal(bets + [newBet])
+        )
+    }
+}

@@ -120,4 +120,14 @@ final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sen
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
     }
+
+    /// Toucher une notification ouvre l'écran correspondant (saisie, budgets, Recovery, objectifs).
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let identifier = response.notification.request.identifier
+        await MainActor.run {
+            if let route = AppRoute(notificationIdentifier: identifier) {
+                AppRouter.shared.open(route)
+            }
+        }
+    }
 }

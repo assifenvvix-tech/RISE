@@ -44,7 +44,6 @@ struct RootView: View {
             }
         }
         .task {
-            NotificationService.installForegroundPresenter()
             if lock.isLocked { await lock.unlock() }
         }
     }

@@ -31,6 +31,7 @@ private struct RecoveryScreen: View {
     @State private var isLoggingBet = false
     @State private var tool: RecoveryTool?
     @State private var isEditingPlan = false
+    private var router = AppRouter.shared
 
     var body: some View {
         RecoveryView(
@@ -42,6 +43,9 @@ private struct RecoveryScreen: View {
                 if selected == .plan { isEditingPlan = true } else { tool = selected }
             }
         )
+        .onChange(of: router.pending, initial: true) { _, _ in
+            if router.consume(.urge) { isUrgeFlowPresented = true }
+        }
         .fullScreenCover(isPresented: $isUrgeFlowPresented) {
             UrgeFlowView(plan: plans.first, bettingCategory: bettingCategories.first)
         }

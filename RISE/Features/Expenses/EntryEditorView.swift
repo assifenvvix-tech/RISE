@@ -16,6 +16,9 @@ struct EntryEditorView: View {
     @Query(filter: #Predicate<BudgetCategory> { !$0.isArchived }, sort: \BudgetCategory.sortOrder)
     private var categories: [BudgetCategory]
     @Query private var alertRules: [AlertRule]
+    @Query private var plans: [RecoveryPlan]
+    @Query private var urges: [UrgeLog]
+    @Query(filter: #Predicate<LedgerEntry> { $0.kindRaw == "expense" }) private var expenseEntries: [LedgerEntry]
 
     @State private var kind: EntryKind = .expense
     @State private var amountText = ""
@@ -77,6 +80,14 @@ struct EntryEditorView: View {
                     }
                 }
 
+                if let impact = betImpact {
+                    Section {
+                        BetImpactNotice(impact: impact)
+                    } header: {
+                        Text("Recovery")
+                    }
+                }
+
                 Section {
                     TextField(kind == .income ? "Libellé (ex. salaire de décembre)" : "Libellé (ex. marché, plein d'essence)", text: $title)
                     DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86_400 * 366))
@@ -134,6 +145,19 @@ struct EntryEditorView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    /// Effet de ce pari sur le parcours Recovery (nouvelle mise de la catégorie Paris uniquement).
+    private var betImpact: BetImpact? {
+        guard entry == nil, kind == .expense, category?.role == .betting else { return nil }
+        let builder = SnapshotBuilder()
+        let bets = builder.bets(from: expenseEntries)
+        let plan = plans.first
+        let start = builder.recoveryStart(plan: plan, bets: bets, urges: urges.map(\.value))
+        return RecoveryStatsService().betImpact(
+            amount: amount ?? 0, date: date, bets: bets, start: start,
+            weeklyLimit: plan?.mode == .reduce ? plan?.weeklyLimit : nil
+        )
     }
 
     private var navigationTitle: String {
@@ -225,6 +249,29 @@ struct EntryEditorView: View {
         modelContext.delete(entry)
         try? modelContext.save()
         dismiss()
+    }
+}
+
+/// Message bienveillant sur l'effet d'un pari : série remise à zéro, limite de la semaine.
+struct BetImpactNotice: View {
+    let impact: BetImpact
+    @Environment(\.riseCurrency) private var currency
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+            if impact.resetsStreak {
+                Label("Ce pari remet ton compteur de \(impact.streakBefore) jour\(impact.streakBefore > 1 ? "s" : "") sans pari à zéro. Ta plus longue série et tes envies surmontées restent acquises.", systemImage: "arrow.counterclockwise")
+            }
+            if let limit = impact.weeklyLimit {
+                Label("Cette semaine : \(MoneyFormatter.string(impact.weekSpentAfter, currency: currency)) sur ta limite de \(MoneyFormatter.string(limit, currency: currency)).", systemImage: "gauge.with.dots.needle.50percent")
+                    .foregroundStyle(impact.exceedsLimit ? RiseColor.critical : RiseColor.ink)
+            }
+            Text("Noter honnêtement chaque mise fait partie du chemin.")
+                .foregroundStyle(RiseColor.inkSecondary)
+        }
+        .font(.footnote)
+        .foregroundStyle(RiseColor.ink)
+        .tint(RiseColor.recovery)
     }
 }
 

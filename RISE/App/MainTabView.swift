@@ -29,11 +29,11 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 /// Barre d'onglets. Chaque onglet possède sa propre pile de navigation.
 struct MainTabView: View {
-    @SceneStorage("selectedTab") private var selection: AppTab = .home
+    @Bindable private var router = AppRouter.shared
     @State private var isShowingSettings = false
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $router.selectedTab) {
             HomeTab(isShowingSettings: $isShowingSettings)
                 .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.systemImage) }
                 .tag(AppTab.home)
@@ -58,7 +58,7 @@ struct MainTabView: View {
             SettingsView()
         }
         .onAppear {
-            if let tab = LaunchOptions.initialTab { selection = tab }
+            if let tab = LaunchOptions.initialTab { router.selectedTab = tab }
             if LaunchOptions.showSettings { isShowingSettings = true }
         }
     }

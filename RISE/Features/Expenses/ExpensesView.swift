@@ -19,6 +19,7 @@ enum ExpensesMode: String, CaseIterable, Identifiable {
 struct ExpensesTab: View {
     @State private var period = AnalysisPeriod(.month)
     @State private var mode: ExpensesMode = LaunchOptions.expensesMode ?? .history
+    private var router = AppRouter.shared
 
     var body: some View {
         NavigationStack {
@@ -26,6 +27,14 @@ struct ExpensesTab: View {
                 ExpensesView(snapshot: DemoData.expenses, period: $period, mode: $mode)
             } else {
                 ExpensesScreen(period: $period, mode: $mode)
+            }
+        }
+        .onChange(of: router.pending, initial: true) { _, _ in
+            if router.consume(.budgets) {
+                mode = .budgets
+                period = AnalysisPeriod(.month)
+            } else if router.consume(.expenses) {
+                mode = .history
             }
         }
     }
@@ -43,6 +52,7 @@ private struct ExpensesScreen: View {
 
     @State private var editor: EditorTarget?
     @State private var budgetCategory: BudgetCategory?
+    private var router = AppRouter.shared
 
     var body: some View {
         ExpensesView(
@@ -72,6 +82,12 @@ private struct ExpensesScreen: View {
         .sheet(item: $budgetCategory) { category in
             CategoryBudgetEditor(category: category)
                 .presentationDetents([.medium])
+        }
+        .onChange(of: router.pending, initial: true) { _, _ in
+            if router.consume(.addEntry) {
+                mode = .history
+                editor = .new
+            }
         }
     }
 }

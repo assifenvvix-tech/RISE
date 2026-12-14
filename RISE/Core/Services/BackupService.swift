@@ -65,6 +65,25 @@ struct RiseBackup: Codable, Equatable {
     var urges: [Urge]
 }
 
+extension RiseBackup {
+    /// Plus grand montant accepté (en plus petite unité) : au-delà, le fichier est considéré comme altéré.
+    static let maxAmount: Int64 = 100_000_000_000_000
+
+    /// Vérifie qu'un fichier (éventuellement modifié à la main) ne contient que des valeurs cohérentes :
+    /// montants positifs et raisonnables, types d'opération connus, identifiants uniques.
+    var hasValidContent: Bool {
+        let amounts: [Int64] = entries.map(\.amount) + budgetLines.map(\.amount)
+            + provisions.flatMap { [$0.totalAmount, $0.monthlyAmount] }
+            + goals.flatMap { [$0.targetAmount, $0.initialAmount] }
+            + alertRules.map(\.amount) + alertDecisions.flatMap { [$0.amount, $0.thresholdAmount] }
+            + recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount] } + urges.map(\.avoidedAmount)
+        guard amounts.allSatisfy({ (0...Self.maxAmount).contains($0) }) else { return false }
+        guard entries.allSatisfy({ EntryKind(rawValue: $0.kindRaw) != nil }) else { return false }
+        let ids = categories.map(\.uuid) + entries.map(\.uuid) + goals.map(\.uuid) + provisions.map(\.uuid)
+        return Set(ids).count == ids.count
+    }
+}
+
 enum BackupError: LocalizedError {
     case unreadable
     case unsupportedVersion(Int)
@@ -84,7 +103,7 @@ enum BackupService {
 
     private static let boolKeys: Set<String> = [
         SettingsKey.biometricLockEnabled, SettingsKey.hideInAppSwitcher, SettingsKey.dailyReminderEnabled,
-        SettingsKey.weeklyReviewEnabled, SettingsKey.budgetAlertsEnabled, SettingsKey.largeExpenseNotificationsEnabled,
+        SettingsKey.weeklyReviewEnabled, SettingsKey.budgetAlertsEnabled,
         SettingsKey.goalRemindersEnabled, SettingsKey.recoveryEncouragementEnabled,
     ]
     private static let intKeys: Set<String> = [SettingsKey.plannedMonthlyIncome, SettingsKey.dailyReminderTime]
@@ -157,6 +176,7 @@ enum BackupService {
         decoder.dateDecodingStrategy = .iso8601
         guard let backup = try? decoder.decode(RiseBackup.self, from: data) else { throw BackupError.unreadable }
         guard backup.version <= RiseBackup.currentVersion else { throw BackupError.unsupportedVersion(backup.version) }
+        guard backup.hasValidContent else { throw BackupError.unreadable }
         return backup
     }
 

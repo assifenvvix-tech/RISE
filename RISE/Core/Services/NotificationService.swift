@@ -35,46 +35,64 @@ enum NotificationService {
             + (1...7).map { Identifier.recoveryPrefix + "\($0)" }
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         guard await isAuthorized() else { return }
+        for planned in plannedNotifications(defaults: defaults) {
+            schedule(id: planned.id, title: planned.title, body: planned.body, components: planned.components)
+        }
+    }
 
+    /// Notification répétée prévue par les réglages (calcul pur, testable sans autorisation iOS).
+    struct Planned: Equatable {
+        var id: String
+        var title: String
+        var body: String
+        var components: DateComponents
+    }
+
+    /// Liste des notifications répétées à programmer selon les réglages.
+    nonisolated static func plannedNotifications(defaults: UserDefaults) -> [Planned] {
+        var result: [Planned] = []
         if defaults.bool(forKey: SettingsKey.dailyReminderEnabled) {
-            let minutes = defaults.object(forKey: SettingsKey.dailyReminderTime) as? Int ?? 20 * 60
-            schedule(
+            let stored = defaults.object(forKey: SettingsKey.dailyReminderTime) as? Int ?? 20 * 60
+            let minutes = min(max(stored, 0), 24 * 60 - 1)
+            result.append(Planned(
                 id: Identifier.dailyReminder,
                 title: "As-tu noté tes dépenses ?",
                 body: "Une minute suffit pour garder une vision claire de ton mois.",
                 components: DateComponents(hour: minutes / 60, minute: minutes % 60)
-            )
+            ))
         }
         if defaults.object(forKey: SettingsKey.weeklyReviewEnabled) as? Bool ?? true {
-            schedule(
+            // weekday 1 = dimanche dans le calendrier grégorien.
+            result.append(Planned(
                 id: Identifier.weeklyReview,
                 title: "Bilan de la semaine",
                 body: "Jette un œil à ton budget : où en es-tu par rapport à ce que tu avais prévu ?",
                 components: DateComponents(hour: 18, minute: 0, weekday: 1)
-            )
+            ))
         }
         if defaults.object(forKey: SettingsKey.goalRemindersEnabled) as? Bool ?? true {
-            schedule(
+            result.append(Planned(
                 id: Identifier.goalReminder,
                 title: "Nouveau mois, nouveaux versements",
                 body: "Pense à alimenter tes objectifs d'épargne et tes provisions.",
                 components: DateComponents(day: 1, hour: 9, minute: 0)
-            )
+            ))
         }
         if defaults.object(forKey: SettingsKey.recoveryEncouragementEnabled) as? Bool ?? true {
             for (index, message) in encouragements.enumerated() {
-                // Un message par jour de la semaine, en début de soirée.
-                schedule(
+                // Un message par jour de la semaine (1 = dimanche … 7 = samedi), en début de soirée.
+                result.append(Planned(
                     id: Identifier.recoveryPrefix + "\(index + 1)",
                     title: "RISE",
                     body: message,
                     components: DateComponents(hour: 19, minute: 30, weekday: index + 1)
-                )
+                ))
             }
         }
+        return result
     }
 
-    static let encouragements = [
+    nonisolated static let encouragements = [
         "Un dimanche sans pari est un dimanche gagné. Tu avances.",
         "Nouvelle semaine : tes objectifs t'attendent, pas les cotes.",
         "Une envie dure rarement plus de quelques minutes. Tu sais la laisser passer.",

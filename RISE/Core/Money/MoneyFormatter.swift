@@ -65,6 +65,8 @@ enum MoneyFormatter {
                 seenSeparator = true
             }
         }
+        let integerPart = cleaned.split(separator: ".", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        guard integerPart.drop(while: { $0 == "0" }).count <= maxIntegerDigits else { return nil }
         guard !cleaned.isEmpty, cleaned != ".", let decimal = Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX")) else {
             return nil
         }
@@ -75,6 +77,10 @@ enum MoneyFormatter {
         guard number.compare(NSDecimalNumber(value: Int64.max)) != .orderedDescending else { return nil }
         return number.int64Value
     }
+
+    /// Plus grand montant saisissable : 999 999 999 999 (12 chiffres). Les totaux restent ainsi
+    /// très loin de la limite des entiers 64 bits, même avec des dizaines de milliers d'opérations.
+    static let maxIntegerDigits = 12
 
     /// Reformate une saisie en cours (« 230000 » devient « 230 000 ») sans changer sa valeur.
     static func formatInput(_ text: String, currency: Currency) -> String {
@@ -92,7 +98,7 @@ enum MoneyFormatter {
             }
         }
         while integerDigits.count > 1 && integerDigits.hasPrefix("0") { integerDigits.removeFirst() }
-        if integerDigits.count > 15 { integerDigits = String(integerDigits.prefix(15)) }
+        if integerDigits.count > maxIntegerDigits { integerDigits = String(integerDigits.prefix(maxIntegerDigits)) }
         var grouped = ""
         for (index, character) in integerDigits.reversed().enumerated() {
             if index > 0 && index % 3 == 0 { grouped.append("\u{202F}") }

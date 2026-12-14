@@ -7,6 +7,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.userName) private var userName = ""
     @AppStorage(SettingsKey.currencyCode) private var currencyCode = Currency.default.code
     @AppStorage(SettingsKey.appearance) private var appearance: AppearancePreference = .system
+    @Environment(\.modelContext) private var modelContext
+    @State private var currencyError: String?
 
     var body: some View {
         NavigationStack {
@@ -30,7 +32,17 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Devise", selection: $currencyCode) {
+                    Picker("Devise", selection: Binding(
+                        get: { currencyCode },
+                        set: { newCode in
+                            guard newCode != currencyCode else { return }
+                            do {
+                                try CurrencyChangeService.change(from: Currency.with(code: currencyCode), to: Currency.with(code: newCode), in: modelContext)
+                            } catch {
+                                currencyError = error.localizedDescription
+                            }
+                        }
+                    )) {
                         ForEach(Currency.all) { currency in
                             Text(currency.name).tag(currency.code)
                         }
@@ -39,7 +51,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Devise")
                 } footer: {
-                    Text("Exemple : \(MoneyFormatter.string(230_000 * Currency.with(code: currencyCode).minorUnitsPerMajor, currency: Currency.with(code: currencyCode))). Changer de devise ne convertit pas les montants déjà saisis.")
+                    Text("Exemple : \(MoneyFormatter.string(230_000 * Currency.with(code: currencyCode).minorUnitsPerMajor, currency: Currency.with(code: currencyCode))). Changer de devise garde les mêmes chiffres (230 000 reste 230 000) : RISE ne fait pas de conversion de taux de change. Les centimes sont arrondis si la nouvelle devise n'en a pas.")
                 }
 
                 Section("Notifications et confidentialité") {
@@ -86,6 +98,11 @@ struct SettingsView: View {
                 .listRowBackground(Color.clear)
             }
             .navigationTitle("Paramètres")
+            .alert("Changement de devise impossible", isPresented: Binding(get: { currencyError != nil }, set: { if !$0 { currencyError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(currencyError ?? "")
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

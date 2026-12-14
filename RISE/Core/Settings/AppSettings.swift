@@ -16,7 +16,6 @@ enum SettingsKey {
     static let dailyReminderTime = "dailyReminderTime"
     static let weeklyReviewEnabled = "weeklyReviewEnabled"
     static let budgetAlertsEnabled = "budgetAlertsEnabled"
-    static let largeExpenseNotificationsEnabled = "largeExpenseNotificationsEnabled"
     static let goalRemindersEnabled = "goalRemindersEnabled"
     static let recoveryEncouragementEnabled = "recoveryEncouragementEnabled"
     static let lastExportDate = "lastExportDate"
@@ -25,6 +24,6 @@ enum SettingsKey {
     static let exported: [String] = [
         userName, currencyCode, appearance, plannedMonthlyIncome, biometricLockEnabled, hideInAppSwitcher,
         trustedContactName, trustedContactDetail, dailyReminderEnabled, dailyReminderTime, weeklyReviewEnabled,
-        budgetAlertsEnabled, largeExpenseNotificationsEnabled, goalRemindersEnabled, recoveryEncouragementEnabled,
+        budgetAlertsEnabled, goalRemindersEnabled, recoveryEncouragementEnabled,
     ]
 }

@@ -83,6 +83,7 @@ struct DataManagementView: View {
                 do {
                     try BackupService.restore(backup, into: modelContext)
                     message = "Sauvegarde restaurée : \(backup.entries.count) opérations."
+                    Task { await NotificationService.reschedule() }
                 } catch {
                     message = error.localizedDescription
                 }

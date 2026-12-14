@@ -18,7 +18,7 @@ enum DemoData {
     // MARK: Dépenses
 
     static let expenses = ExpensesSnapshot(
-        totalExpenses: 312_400,
+        totalExpenses: 312_700,
         totalIncome: 1_000_000,
         entries: [
             EntryItem(id: UUID(), title: "Marché", categoryName: "Alimentation", systemImage: "cart", color: .emerald, amount: 18_500, kind: .expense, date: daysAgo(0, hour: 10)),
@@ -32,7 +32,7 @@ enum DemoData {
         budgets: [
             CategoryBudgetItem(id: UUID(), name: "Alimentation", systemImage: "cart", color: .emerald, spent: 142_000, budget: 240_000),
             CategoryBudgetItem(id: UUID(), name: "Transport et carburant", systemImage: "fuelpump", color: .gold, spent: 105_000, budget: 120_000),
-            CategoryBudgetItem(id: UUID(), name: "Électricité", systemImage: "bolt", color: .amber, spent: 38_500, budget: 35_000),
+            CategoryBudgetItem(id: UUID(), name: "Électricité", systemImage: "bolt", color: .plum, spent: 38_500, budget: 35_000),
             CategoryBudgetItem(id: UUID(), name: "Internet et télécoms", systemImage: "wifi", color: .sky, spent: 15_000, budget: 15_000),
             CategoryBudgetItem(id: UUID(), name: "Santé et pharmacie", systemImage: "cross.case", color: .coral, spent: 7_200, budget: 20_000),
             CategoryBudgetItem(id: UUID(), name: "Eau", systemImage: "drop", color: .teal, spent: 0, budget: 1_667),
@@ -72,7 +72,7 @@ enum DemoData {
     // MARK: Analyses
 
     static let analytics: AnalyticsSnapshot = {
-        let spending: [Int64] = [705_000, 690_000, 742_000, 668_000, 701_000, 655_000, 612_000, 598_000, 640_000, 585_000, 560_000, 542_400]
+        let spending: [Int64] = [705_000, 690_000, 742_000, 668_000, 701_000, 655_000, 612_000, 598_000, 640_000, 585_000, 560_000, 542_700]
         let savings: [Int64] = [80_000, 110_000, 130_000, 170_000, 190_000, 240_000, 270_000, 300_000, 330_000, 370_000, 400_000, 450_000]
         let betting: [Int64] = [95_000, 110_000, 80_000, 120_000, 90_000, 85_000, 70_000, 60_000, 45_000, 60_000, 25_000, 5_000]
         let months = (0..<12).map { monthsAgo(11 - $0) }
@@ -80,7 +80,7 @@ enum DemoData {
             categoryShares: [
                 CategoryShare(id: UUID(), name: "Alimentation", color: .emerald, amount: 142_000),
                 CategoryShare(id: UUID(), name: "Transport", color: .gold, amount: 105_000),
-                CategoryShare(id: UUID(), name: "Électricité", color: .amber, amount: 38_500),
+                CategoryShare(id: UUID(), name: "Électricité", color: .plum, amount: 38_500),
                 CategoryShare(id: UUID(), name: "Internet", color: .sky, amount: 15_000),
                 CategoryShare(id: UUID(), name: "Santé", color: .coral, amount: 7_200),
                 CategoryShare(id: UUID(), name: "Paris sportifs", color: .indigo, amount: 5_000),

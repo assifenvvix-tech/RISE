@@ -90,7 +90,7 @@ extension HomeSnapshot {
         userName: "Bob",
         period: AnalysisPeriod(.month),
         plannedBudget: 761_667,
-        currentSpending: 312_400,
+        currentSpending: 312_700,
         provisionDeposits: 230_000,
         income: 1_000_000,
         savingsTotal: 450_000,

@@ -15,12 +15,14 @@ enum RiseColor {
     static let critical = Color("RiseCritical")
     static let recovery = Color("RiseRecovery")
     static let gold = Color("RiseGold")
+    /// Texte posé sur une couleur pleine (blanc en clair, quasi noir en sombre, pour garder le contraste).
+    static let onTint = Color("RiseOnTint")
 
     /// Couleur d'une jauge selon son taux d'utilisation (budget consommé).
     static func usage(_ ratio: Double) -> Color {
         switch ratio {
         case ..<0.8: positive
-        case ..<1.0: warning
+        case ...1.0: warning
         default: critical
         }
     }

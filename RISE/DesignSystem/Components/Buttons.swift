@@ -7,7 +7,7 @@ struct RisePrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.white)
+            .foregroundStyle(RiseColor.onTint)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(tint, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)

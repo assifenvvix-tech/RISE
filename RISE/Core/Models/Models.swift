@@ -1,0 +1,370 @@
+import Foundation
+import SwiftData
+
+// Les montants sont des entiers (Int64) dans la plus petite unité de la devise.
+// Les énumérations sont stockées sous forme de texte (`…Raw`) pour rester lisibles,
+// filtrables et faciles à faire évoluer.
+
+/// Catégorie de dépenses ou de revenus, personnalisable.
+@Model
+final class BudgetCategory {
+    var uuid: UUID = UUID()
+    var name: String = ""
+    var symbolName: String = "tag"
+    var colorRaw: String = CategoryColorToken.emerald.rawValue
+    var roleRaw: String = CategoryRole.standard.rawValue
+    var kindRaw: String = CategoryKind.expense.rawValue
+    var sortOrder: Int = 0
+    var isArchived: Bool = false
+    var createdAt: Date = Date.now
+
+    @Relationship(deleteRule: .nullify, inverse: \LedgerEntry.category)
+    var entries: [LedgerEntry]? = []
+
+    @Relationship(deleteRule: .cascade, inverse: \BudgetLine.category)
+    var budgetLines: [BudgetLine]? = []
+
+    @Relationship(deleteRule: .nullify, inverse: \AlertRule.categories)
+    var alertRules: [AlertRule]? = []
+
+    init(name: String, symbolName: String, color: CategoryColorToken, kind: CategoryKind = .expense, role: CategoryRole = .standard, sortOrder: Int = 0) {
+        self.uuid = UUID()
+        self.name = name
+        self.symbolName = symbolName
+        self.colorRaw = color.rawValue
+        self.kindRaw = kind.rawValue
+        self.roleRaw = role.rawValue
+        self.sortOrder = sortOrder
+        self.createdAt = .now
+    }
+
+    var color: CategoryColorToken {
+        get { CategoryColorToken(rawValue: colorRaw) ?? .slate }
+        set { colorRaw = newValue.rawValue }
+    }
+
+    var role: CategoryRole {
+        get { CategoryRole(rawValue: roleRaw) ?? .standard }
+        set { roleRaw = newValue.rawValue }
+    }
+
+    var kind: CategoryKind {
+        get { CategoryKind(rawValue: kindRaw) ?? .expense }
+        set { kindRaw = newValue.rawValue }
+    }
+}
+
+/// Toute opération d'argent : dépense, revenu, épargne, provision.
+@Model
+final class LedgerEntry {
+    var uuid: UUID = UUID()
+    /// Montant toujours positif ; le sens est donné par `kind`.
+    var amount: Int64 = 0
+    var kindRaw: String = EntryKind.expense.rawValue
+    var date: Date = Date.now
+    var title: String = ""
+    var note: String = ""
+    var createdAt: Date = Date.now
+    var updatedAt: Date = Date.now
+
+    var category: BudgetCategory?
+    var goal: SavingsGoal?
+    var provision: Provision?
+
+    init(amount: Int64, kind: EntryKind, date: Date = .now, title: String = "", note: String = "", category: BudgetCategory? = nil, goal: SavingsGoal? = nil, provision: Provision? = nil) {
+        self.uuid = UUID()
+        self.amount = amount
+        self.kindRaw = kind.rawValue
+        self.date = date
+        self.title = title
+        self.note = note
+        self.category = category
+        self.goal = goal
+        self.provision = provision
+        self.createdAt = .now
+        self.updatedAt = .now
+    }
+
+    var kind: EntryKind {
+        get { EntryKind(rawValue: kindRaw) ?? .expense }
+        set { kindRaw = newValue.rawValue }
+    }
+}
+
+/// Budget mensuel d'une catégorie, valable à partir d'un mois donné.
+/// Un changement de budget crée une nouvelle ligne : l'historique « prévu vs réel » reste juste.
+@Model
+final class BudgetLine {
+    var uuid: UUID = UUID()
+    var amount: Int64 = 0
+    /// Mois de début, au format « 2026-12 ».
+    var startMonth: String = ""
+    var category: BudgetCategory?
+
+    init(amount: Int64, startMonth: String, category: BudgetCategory?) {
+        self.uuid = UUID()
+        self.amount = amount
+        self.startMonth = startMonth
+        self.category = category
+    }
+}
+
+/// Récurrence d'une provision.
+enum ProvisionRecurrence: String, CaseIterable, Codable, Sendable {
+    case yearly
+    case once
+
+    var label: String {
+        switch self {
+        case .yearly: "Chaque année"
+        case .once: "Une seule fois"
+        }
+    }
+}
+
+/// Provision : dépense future lissée sur plusieurs mois (ex. loyer annuel).
+@Model
+final class Provision {
+    var uuid: UUID = UUID()
+    var name: String = ""
+    var symbolName: String = "calendar.badge.clock"
+    var totalAmount: Int64 = 0
+    var monthlyAmount: Int64 = 0
+    var dueDate: Date?
+    var recurrenceRaw: String = ProvisionRecurrence.yearly.rawValue
+    /// Mois à partir duquel la mensualité compte dans le budget (« 2026-12 »).
+    var startMonth: String = ""
+    var autoDeposit: Bool = false
+    var isArchived: Bool = false
+    var createdAt: Date = Date.now
+
+    @Relationship(deleteRule: .nullify, inverse: \LedgerEntry.provision)
+    var entries: [LedgerEntry]? = []
+
+    init(name: String, symbolName: String = "calendar.badge.clock", totalAmount: Int64, monthlyAmount: Int64, dueDate: Date?, recurrence: ProvisionRecurrence, startMonth: String) {
+        self.uuid = UUID()
+        self.name = name
+        self.symbolName = symbolName
+        self.totalAmount = totalAmount
+        self.monthlyAmount = monthlyAmount
+        self.dueDate = dueDate
+        self.recurrenceRaw = recurrence.rawValue
+        self.startMonth = startMonth
+        self.createdAt = .now
+    }
+
+    var recurrence: ProvisionRecurrence {
+        get { ProvisionRecurrence(rawValue: recurrenceRaw) ?? .yearly }
+        set { recurrenceRaw = newValue.rawValue }
+    }
+}
+
+/// Objectif d'épargne.
+@Model
+final class SavingsGoal {
+    var uuid: UUID = UUID()
+    var name: String = ""
+    var symbolName: String = "target"
+    var colorRaw: String = CategoryColorToken.emerald.rawValue
+    var targetAmount: Int64 = 0
+    /// Montant déjà épargné au moment de la création de l'objectif.
+    var initialAmount: Int64 = 0
+    var targetDate: Date?
+    var isArchived: Bool = false
+    var createdAt: Date = Date.now
+
+    @Relationship(deleteRule: .nullify, inverse: \LedgerEntry.goal)
+    var entries: [LedgerEntry]? = []
+
+    init(name: String, symbolName: String, color: CategoryColorToken, targetAmount: Int64, initialAmount: Int64 = 0, targetDate: Date? = nil) {
+        self.uuid = UUID()
+        self.name = name
+        self.symbolName = symbolName
+        self.colorRaw = color.rawValue
+        self.targetAmount = targetAmount
+        self.initialAmount = initialAmount
+        self.targetDate = targetDate
+        self.createdAt = .now
+    }
+
+    var color: CategoryColorToken {
+        get { CategoryColorToken(rawValue: colorRaw) ?? .emerald }
+        set { colorRaw = newValue.rawValue }
+    }
+}
+
+/// Seuil d'alerte personnalisé : toute dépense d'un montant supérieur ou égal déclenche un moment de réflexion.
+@Model
+final class AlertRule {
+    var uuid: UUID = UUID()
+    var amount: Int64 = 0
+    var isEnabled: Bool = true
+    var appliesToAllCategories: Bool = true
+    /// Durée pendant laquelle « Continuer » reste inactif (0 à 60 secondes).
+    var reflectionSeconds: Int = 10
+    var message: String = AlertRule.defaultMessage
+    var createdAt: Date = Date.now
+
+    var categories: [BudgetCategory]? = []
+
+    static let defaultMessage = "Cette dépense représente une somme importante. Est-elle nécessaire ? Souhaites-tu toujours continuer ?"
+
+    init(amount: Int64, appliesToAllCategories: Bool = true, categories: [BudgetCategory] = [], reflectionSeconds: Int = 10, message: String = AlertRule.defaultMessage) {
+        self.uuid = UUID()
+        self.amount = amount
+        self.appliesToAllCategories = appliesToAllCategories
+        self.categories = categories
+        self.reflectionSeconds = reflectionSeconds
+        self.message = message
+        self.createdAt = .now
+    }
+}
+
+/// Décision prise face à une alerte de seuil.
+enum AlertDecisionKind: String, Codable, Sendable {
+    case continued
+    case cancelled
+}
+
+/// Journal des alertes : garde la trace des moments de réflexion.
+@Model
+final class AlertDecision {
+    var uuid: UUID = UUID()
+    var date: Date = Date.now
+    var amount: Int64 = 0
+    var categoryName: String = ""
+    var thresholdAmount: Int64 = 0
+    var decisionRaw: String = AlertDecisionKind.continued.rawValue
+
+    init(date: Date = .now, amount: Int64, categoryName: String, thresholdAmount: Int64, decision: AlertDecisionKind) {
+        self.uuid = UUID()
+        self.date = date
+        self.amount = amount
+        self.categoryName = categoryName
+        self.thresholdAmount = thresholdAmount
+        self.decisionRaw = decision.rawValue
+    }
+
+    var decision: AlertDecisionKind {
+        AlertDecisionKind(rawValue: decisionRaw) ?? .continued
+    }
+}
+
+/// Objectif du parcours Recovery.
+enum RecoveryMode: String, CaseIterable, Codable, Sendable {
+    case reduce
+    case stop
+
+    var label: String {
+        switch self {
+        case .reduce: "Réduire progressivement"
+        case .stop: "Arrêter complètement"
+        }
+    }
+}
+
+/// Plan Recovery de l'utilisateur.
+@Model
+final class RecoveryPlan {
+    var uuid: UUID = UUID()
+    var startDate: Date = Date.now
+    var modeRaw: String = RecoveryMode.stop.rawValue
+    /// Limite de mises par semaine en mode « réduire » (0 = aucune).
+    var weeklyLimit: Int64 = 0
+    /// Mise habituelle estimée : sert à proposer le montant « évité » lors d'une envie surmontée.
+    var usualBetAmount: Int64 = 0
+    var personalGoals: String = ""
+
+    init(startDate: Date = .now, mode: RecoveryMode = .stop, weeklyLimit: Int64 = 0, usualBetAmount: Int64 = 0, personalGoals: String = "") {
+        self.uuid = UUID()
+        self.startDate = startDate
+        self.modeRaw = mode.rawValue
+        self.weeklyLimit = weeklyLimit
+        self.usualBetAmount = usualBetAmount
+        self.personalGoals = personalGoals
+    }
+
+    var mode: RecoveryMode {
+        get { RecoveryMode(rawValue: modeRaw) ?? .stop }
+        set { modeRaw = newValue.rawValue }
+    }
+}
+
+/// Issue d'une envie de parier.
+enum UrgeOutcome: String, CaseIterable, Codable, Sendable {
+    case resisted
+    case bet
+}
+
+/// État d'esprit noté au moment d'une envie.
+enum Mood: String, CaseIterable, Codable, Sendable, Identifiable {
+    case calm, bored, stressed, sad, angry, excited, tired, lonely
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .calm: "Calme"
+        case .bored: "Ennui"
+        case .stressed: "Stress"
+        case .sad: "Tristesse"
+        case .angry: "Colère"
+        case .excited: "Excitation"
+        case .tired: "Fatigue"
+        case .lonely: "Solitude"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calm: "leaf"
+        case .bored: "hourglass"
+        case .stressed: "bolt.heart"
+        case .sad: "cloud.rain"
+        case .angry: "flame"
+        case .excited: "sparkles"
+        case .tired: "moon.zzz"
+        case .lonely: "person"
+        }
+    }
+}
+
+/// Envie de parier enregistrée, surmontée ou non.
+@Model
+final class UrgeLog {
+    var uuid: UUID = UUID()
+    var date: Date = Date.now
+    /// Intensité de 1 (légère) à 5 (très forte).
+    var intensity: Int = 3
+    var moodRaw: String = Mood.calm.rawValue
+    var trigger: String = ""
+    var pauseCompleted: Bool = false
+    var alternative: String = ""
+    var outcomeRaw: String = UrgeOutcome.resisted.rawValue
+    /// Montant que l'utilisateur estime avoir gardé en ne pariant pas.
+    var avoidedAmount: Int64 = 0
+    var note: String = ""
+
+    init(date: Date = .now, intensity: Int, mood: Mood, trigger: String = "", pauseCompleted: Bool, alternative: String = "", outcome: UrgeOutcome, avoidedAmount: Int64, note: String = "") {
+        self.uuid = UUID()
+        self.date = date
+        self.intensity = intensity
+        self.moodRaw = mood.rawValue
+        self.trigger = trigger
+        self.pauseCompleted = pauseCompleted
+        self.alternative = alternative
+        self.outcomeRaw = outcome.rawValue
+        self.avoidedAmount = avoidedAmount
+        self.note = note
+    }
+
+    var mood: Mood {
+        get { Mood(rawValue: moodRaw) ?? .calm }
+        set { moodRaw = newValue.rawValue }
+    }
+
+    var outcome: UrgeOutcome {
+        get { UrgeOutcome(rawValue: outcomeRaw) ?? .resisted }
+        set { outcomeRaw = newValue.rawValue }
+    }
+}

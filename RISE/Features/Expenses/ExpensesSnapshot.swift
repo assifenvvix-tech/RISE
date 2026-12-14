@@ -1,29 +1,5 @@
 import Foundation
 
-/// Nature d'une opération, telle qu'affichée dans l'historique.
-enum EntryDisplayKind: String, Equatable, Sendable {
-    case expense, income, savingDeposit, savingWithdrawal, provisionDeposit, provisionPayment
-
-    /// Sens de l'argent pour le portefeuille : +1 entrée, −1 sortie.
-    var sign: Int64 {
-        switch self {
-        case .income, .savingWithdrawal: 1
-        case .expense, .savingDeposit, .provisionDeposit, .provisionPayment: -1
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .expense: "Dépense"
-        case .income: "Revenu"
-        case .savingDeposit: "Versement épargne"
-        case .savingWithdrawal: "Retrait épargne"
-        case .provisionDeposit: "Versement provision"
-        case .provisionPayment: "Paiement sur provision"
-        }
-    }
-}
-
 /// Ligne de l'historique des opérations.
 struct EntryItem: Identifiable, Equatable {
     let id: UUID
@@ -32,7 +8,7 @@ struct EntryItem: Identifiable, Equatable {
     var systemImage: String
     var color: CategoryColorToken
     var amount: Int64
-    var kind: EntryDisplayKind
+    var kind: EntryKind
     var date: Date
 }
 

@@ -1,0 +1,84 @@
+import Foundation
+import SwiftData
+
+/// Catégories initiales et budget d'exemple du cahier des charges.
+enum SeedDataService {
+    struct CategorySeed {
+        let name: String
+        let symbol: String
+        let color: CategoryColorToken
+        var kind: CategoryKind = .expense
+        var role: CategoryRole = .standard
+    }
+
+    static let expenseCategories: [CategorySeed] = [
+        CategorySeed(name: "Logement", symbol: "house", color: .gold),
+        CategorySeed(name: "Alimentation", symbol: "cart", color: .emerald),
+        CategorySeed(name: "Transport et carburant", symbol: "fuelpump", color: .amber),
+        CategorySeed(name: "Électricité", symbol: "bolt", color: .plum),
+        CategorySeed(name: "Eau", symbol: "drop", color: .teal),
+        CategorySeed(name: "Internet et télécoms", symbol: "wifi", color: .sky),
+        CategorySeed(name: "Santé et pharmacie", symbol: "cross.case", color: .coral),
+        CategorySeed(name: "Loisirs", symbol: "gamecontroller", color: .pink),
+        CategorySeed(name: "Shopping", symbol: "bag", color: .plum),
+        CategorySeed(name: "Paris sportifs", symbol: "sportscourt", color: .indigo, role: .betting),
+        CategorySeed(name: "Épargne", symbol: "banknote", color: .teal, role: .savings),
+        CategorySeed(name: "Imprévus", symbol: "exclamationmark.triangle", color: .slate),
+        CategorySeed(name: "Autres", symbol: "ellipsis.circle", color: .slate),
+    ]
+
+    static let incomeCategories: [CategorySeed] = [
+        CategorySeed(name: "Salaire", symbol: "briefcase", color: .emerald, kind: .income),
+        CategorySeed(name: "Revenus complémentaires", symbol: "plus.circle", color: .sky, kind: .income),
+        CategorySeed(name: "Autres revenus", symbol: "ellipsis.circle", color: .slate, kind: .income),
+    ]
+
+    /// Crée les catégories initiales si aucune catégorie n'existe encore.
+    @discardableResult
+    static func seedCategoriesIfNeeded(in context: ModelContext) throws -> Bool {
+        let count = try context.fetchCount(FetchDescriptor<BudgetCategory>())
+        guard count == 0 else { return false }
+        for (index, seed) in (expenseCategories + incomeCategories).enumerated() {
+            context.insert(BudgetCategory(name: seed.name, symbolName: seed.symbol, color: seed.color, kind: seed.kind, role: seed.role, sortOrder: index))
+        }
+        try context.save()
+        return true
+    }
+
+    /// Budget d'exemple (en FCFA) : 761 667 prévus dont 230 000 de provision loyer.
+    static let exampleBudget: [(category: String, amount: Int64)] = [
+        ("Alimentation", 240_000),
+        ("Électricité", 35_000),
+        ("Eau", 1_667),
+        ("Internet et télécoms", 15_000),
+        ("Transport et carburant", 120_000),
+        ("Santé et pharmacie", 20_000),
+        ("Imprévus", 100_000),
+    ]
+    static let exampleIncome: Int64 = 1_000_000
+    static let exampleRentMonthly: Int64 = 230_000
+
+    /// Applique le budget d'exemple au mois courant (montants exprimés dans l'unité principale de la devise).
+    static func applyExampleBudget(in context: ModelContext, currency: Currency, now: Date = .now, calendar: Calendar = .rise) throws {
+        try seedCategoriesIfNeeded(in: context)
+        let categories = try context.fetch(FetchDescriptor<BudgetCategory>())
+        let month = calendar.monthKey(for: now)
+        let factor = currency.minorUnitsPerMajor
+        for line in exampleBudget {
+            guard let category = categories.first(where: { $0.name == line.category }) else { continue }
+            context.insert(BudgetLine(amount: line.amount * factor, startMonth: month, category: category))
+        }
+        let rent = Provision(
+            name: "Loyer annuel",
+            symbolName: "house",
+            totalAmount: exampleRentMonthly * 12 * factor,
+            monthlyAmount: exampleRentMonthly * factor,
+            dueDate: calendar.date(byAdding: .year, value: 1, to: calendar.startOfMonth(for: now)),
+            recurrence: .yearly,
+            startMonth: month
+        )
+        context.insert(rent)
+        UserDefaults.standard.set(Int(exampleIncome * factor), forKey: SettingsKey.plannedMonthlyIncome)
+        try context.save()
+    }
+}

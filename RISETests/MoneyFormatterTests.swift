@@ -33,15 +33,6 @@ struct MoneyFormatterTests {
         #expect(MoneyFormatter.parse("12.5", currency: .eur) == 1_250)
         #expect(MoneyFormatter.parse("0,005", currency: .eur) == 1)
     }
-
-    @Test("Budget d'exemple : total prévu et reste prévisionnel")
-    func exampleBudget() {
-        let categories: [Int64] = [240_000, 35_000, 1_667, 15_000, 120_000, 20_000, 100_000]
-        let rentProvision: Int64 = 230_000
-        let planned = categories.reduce(0, +) + rentProvision
-        #expect(planned == 761_667)
-        #expect(1_000_000 - planned == 238_333)
-    }
 }
 
 @Suite("Périodes et paliers")

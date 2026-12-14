@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// Mode d'affichage de l'onglet Dépenses.

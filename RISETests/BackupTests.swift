@@ -13,9 +13,11 @@ struct BackupTests {
         return defaults
     }
 
+    // Le conteneur doit rester en vie pendant tout le test : un contexte sans conteneur fait planter SwiftData.
     @Test("Export puis import dans une base vide : mêmes données, mêmes liens")
     func roundTrip() throws {
-        let source = try ModelContainerFactory.makeInMemory().mainContext
+        let sourceContainer = try ModelContainerFactory.makeInMemory()
+        let source = sourceContainer.mainContext
         let sourceDefaults = makeDefaults()
         sourceDefaults.set("Awa", forKey: SettingsKey.userName)
         sourceDefaults.set(true, forKey: SettingsKey.biometricLockEnabled)
@@ -35,7 +37,8 @@ struct BackupTests {
         let data = try BackupService.encode(try BackupService.makeBackup(from: source, defaults: sourceDefaults))
         let backup = try BackupService.decode(data)
 
-        let target = try ModelContainerFactory.makeInMemory().mainContext
+        let targetContainer = try ModelContainerFactory.makeInMemory()
+        let target = targetContainer.mainContext
         let targetDefaults = makeDefaults()
         try BackupService.restore(backup, into: target, defaults: targetDefaults)
 
@@ -71,7 +74,8 @@ struct BackupTests {
 
     @Test("Export CSV : en-tête et une ligne par opération")
     func csv() throws {
-        let context = try ModelContainerFactory.makeInMemory().mainContext
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
         try SeedDataService.seedCategoriesIfNeeded(in: context)
         context.insert(LedgerEntry(amount: 18_500, kind: .expense, title: "Marché"))
         try context.save()

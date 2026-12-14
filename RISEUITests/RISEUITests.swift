@@ -80,12 +80,14 @@ final class RISEUITests: XCTestCase {
         amountField.tap()
         app.typeText("20000")
         app.navigationBars.buttons["Enregistrer"].tap()
+        XCTAssertTrue(amountText("20", "000").waitForExistence(timeout: 5), "Le seuil doit apparaître dans la liste")
         app.navigationBars["Seuils d'alerte"].buttons.element(boundBy: 0).tap()
         app.navigationBars["Paramètres"].buttons["OK"].tap()
 
         addExpense("30000", category: "Alimentation")
         let skip = app.buttons["Ne pas enregistrer"]
-        XCTAssertTrue(skip.waitForExistence(timeout: 5), "Le moment de réflexion doit s'afficher au-dessus du seuil")
+        if !skip.waitForExistence(timeout: 5) { print("HIERARCHY-DUMP\n" + app.debugDescription) }
+        XCTAssertTrue(skip.exists, "Le moment de réflexion doit s'afficher au-dessus du seuil")
         skip.tap()
         app.navigationBars.buttons["Annuler"].tap()
 

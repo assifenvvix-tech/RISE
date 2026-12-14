@@ -55,7 +55,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            | tee xcodebuild.log | grep -E "error:|warning: .*RISE/|Test (Suite|Case)|✔|✘|\*\* (BUILD|TEST)" || true
+            | tee xcodebuild.log | grep -E "error:|warning: .*RISE/|Test (Suite|Case)|✔|✘|\*\* (BUILD|TEST)|HIERARCHY|^ *(→)?(Application|Window|Other|Button|StaticText|NavigationBar|TextField|Sheet|Alert|Cell|Switch|ScrollView|CollectionView)," || true
           grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
 
       - name: Captures d'écran (clair et sombre)

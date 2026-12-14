@@ -43,7 +43,8 @@ final class RISEUITests: XCTestCase {
 
     /// Texte affichant un montant, quel que soit l'espace utilisé entre les milliers (ex. 18 500).
     private func amountText(_ thousands: String, _ units: String) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(thousands).\(units)\\b.*")).firstMatch
+        // Les lignes touchables regroupent leurs textes dans le libellé du bouton : on cherche dans tous les éléments.
+        app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(thousands).\(units)\\b.*")).firstMatch
     }
 
     func testOnboardingWithExampleBudget() {
@@ -64,7 +65,7 @@ final class RISEUITests: XCTestCase {
         addExpense("18500", category: "Alimentation")
 
         XCTAssertTrue(amountText("18", "500").waitForExistence(timeout: 5), "La dépense doit apparaître dans l'historique")
-        XCTAssertTrue(app.staticTexts["Alimentation"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alimentation'")).firstMatch.exists)
 
         tab("Accueil")
         XCTAssertTrue(amountText("18", "500").waitForExistence(timeout: 5), "Le consommé de l'accueil doit inclure la dépense")
@@ -88,7 +89,8 @@ final class RISEUITests: XCTestCase {
         skip.tap()
         app.navigationBars.buttons["Annuler"].tap()
 
-        XCTAssertFalse(app.staticTexts["Alimentation"].exists, "La dépense abandonnée ne doit pas être enregistrée")
+        XCTAssertTrue(app.navigationBars["Dépenses"].waitForExistence(timeout: 5))
+        XCTAssertFalse(amountText("30", "000").exists, "La dépense abandonnée ne doit pas être enregistrée")
     }
 
     func testUrgeResistedIsCounted() {

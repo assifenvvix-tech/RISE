@@ -19,7 +19,7 @@ enum ExpensesMode: String, CaseIterable, Identifiable {
 struct ExpensesTab: View {
     @State private var period = AnalysisPeriod(.month)
     @State private var mode: ExpensesMode = LaunchOptions.expensesMode ?? .history
-    private var router = AppRouter.shared
+    let router = AppRouter.shared
 
     var body: some View {
         NavigationStack {
@@ -52,7 +52,7 @@ private struct ExpensesScreen: View {
 
     @State private var editor: EditorTarget?
     @State private var budgetCategory: BudgetCategory?
-    private var router = AppRouter.shared
+    let router = AppRouter.shared
 
     var body: some View {
         ExpensesView(

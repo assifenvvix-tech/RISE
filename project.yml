@@ -49,13 +49,28 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.riseapp.RISETests
 
+  RISEUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: RISEUITests
+    dependencies:
+      - target: RISE
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.riseapp.RISEUITests
+        TEST_TARGET_NAME: RISE
+
 schemes:
   RISE:
     build:
       targets:
         RISE: all
         RISETests: [test]
+        RISEUITests: [test]
     test:
       targets:
         - RISETests
+        - RISEUITests
       gatherCoverageData: false

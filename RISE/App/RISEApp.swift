@@ -12,8 +12,12 @@ struct RISEApp: App {
     init() {
         // Avant la fin du lancement, pour gérer aussi un lancement par une notification.
         NotificationService.installForegroundPresenter()
+        if LaunchOptions.isUITesting, let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+            UIView.setAnimationsEnabled(false)
+        }
         do {
-            container = try ModelContainerFactory.makePersistent()
+            container = LaunchOptions.isUITesting ? try ModelContainerFactory.makeInMemory() : try ModelContainerFactory.makePersistent()
             startupError = nil
         } catch {
             container = nil

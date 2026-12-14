@@ -4,7 +4,7 @@ import SwiftUI
 /// Onglet Accueil : pile de navigation, bouton Paramètres et ajout rapide.
 struct HomeTab: View {
     @Binding var isShowingSettings: Bool
-    private var router = AppRouter.shared
+    let router = AppRouter.shared
 
     init(isShowingSettings: Binding<Bool>) {
         _isShowingSettings = isShowingSettings

@@ -31,7 +31,7 @@ private struct RecoveryScreen: View {
     @State private var isLoggingBet = false
     @State private var tool: RecoveryTool?
     @State private var isEditingPlan = false
-    private var router = AppRouter.shared
+    let router = AppRouter.shared
 
     var body: some View {
         RecoveryView(

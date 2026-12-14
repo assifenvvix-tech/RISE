@@ -19,7 +19,9 @@ enum NotificationService {
     /// Demande l'autorisation d'afficher des notifications. Renvoie vrai si elle est accordée.
     @discardableResult
     static func requestAuthorization() async -> Bool {
-        (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        // Les tests d'interface ne peuvent pas répondre à la fenêtre système d'autorisation.
+        if LaunchOptions.isUITesting { return false }
+        return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
     static func isAuthorized() async -> Bool {

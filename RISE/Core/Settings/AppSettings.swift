@@ -19,6 +19,8 @@ enum SettingsKey {
     static let goalRemindersEnabled = "goalRemindersEnabled"
     static let recoveryEncouragementEnabled = "recoveryEncouragementEnabled"
     static let lastExportDate = "lastExportDate"
+    /// Vrai quand la carte « Rappels et Face ID » de l'accueil a été traitée (activée ou « Plus tard »).
+    static let setupPromptDone = "setupPromptDone"
 
     /// Toutes les clés exportées avec les données.
     static let exported: [String] = [

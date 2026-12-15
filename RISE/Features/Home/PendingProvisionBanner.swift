@@ -12,7 +12,7 @@ struct PendingProvisionBanner: View {
             HStack(spacing: RiseSpacing.s) {
                 CategoryIcon(systemImage: "calendar.badge.clock", tint: RiseColor.gold)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Provision \(item.name)")
+                    Text("Réserve « \(item.name) »")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(RiseColor.ink)
                     Text("Mettre de côté \(MoneyFormatter.string(item.amount, currency: currency)) ce mois")

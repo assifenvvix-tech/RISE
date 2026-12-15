@@ -4,6 +4,8 @@ import SwiftUI
 /// Plan Recovery : objectif (réduire ou arrêter), date de départ, limite hebdomadaire, mise habituelle.
 struct RecoveryPlanEditor: View {
     let plan: RecoveryPlan?
+    /// Bilan du parcours, pour le partager avec une personne de confiance depuis le plan.
+    var snapshot: RecoverySnapshot? = nil
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -58,6 +60,19 @@ struct RecoveryPlanEditor: View {
                         Text("Mon point de départ")
                     } footer: {
                         Text("Estimation du questionnaire. Corrige-la si tu connais un montant plus juste.")
+                    }
+
+                    Section("Aller plus loin") {
+                        if let snapshot {
+                            NavigationLink { TrustedShareView(snapshot: snapshot, plan: plan) } label: {
+                                Label("Partager un bilan", systemImage: "person.2")
+                            }
+                        }
+                        if plan.addiction.hasScreenTimeGuide {
+                            NavigationLink { ScreenTimeGuideView() } label: {
+                                Label("Bloquer les sites et les applis", systemImage: "hand.raised.slash")
+                            }
+                        }
                     }
 
                     Section {

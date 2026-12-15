@@ -17,7 +17,7 @@ struct SimplificationTests {
     @Test("L'accueil montre les 5 dernières opérations, sans les versements automatiques de réserve")
     @MainActor
     func homeRecentEntries() throws {
-        let container = try RISESchema.makeInMemory()
+        let container = try ModelContainerFactory.makeInMemory()
         let context = container.mainContext
         let now = Date.now
         for day in 0..<7 {
@@ -28,5 +28,27 @@ struct SimplificationTests {
         let entries = try context.fetch(FetchDescriptor<LedgerEntry>())
         let home = SnapshotBuilder().home(userName: "", entries: entries, budgetLines: [], provisions: [], goals: [], urges: [], plan: nil)
         #expect(home.recentEntries.map(\.title) == ["Dépense 0", "Dépense 1", "Dépense 2", "Dépense 3", "Dépense 4"])
+    }
+}
+
+@Suite("Accueil de départ simplifié")
+struct OnboardingDefaultsTests {
+    @Test("Seuil d'alerte par défaut : 50 000 FCFA, rien pour les autres monnaies")
+    func defaultAlertAmount() {
+        #expect(SeedDataService.defaultAlertAmount(for: .xof) == 50_000)
+        #expect(SeedDataService.defaultAlertAmount(for: .xaf) == 50_000)
+        #expect(SeedDataService.defaultAlertAmount(for: .eur) == nil)
+    }
+
+    @Test("Le seuil par défaut n'est créé qu'une fois, et jamais s'il existe déjà un seuil")
+    @MainActor
+    func defaultAlertRuleOnce() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
+        try SeedDataService.addDefaultAlertRuleIfNeeded(in: context, currency: .xof)
+        try SeedDataService.addDefaultAlertRuleIfNeeded(in: context, currency: .xof)
+        try context.save()
+        let rules = try context.fetch(FetchDescriptor<AlertRule>())
+        #expect(rules.map(\.amount) == [50_000])
     }
 }

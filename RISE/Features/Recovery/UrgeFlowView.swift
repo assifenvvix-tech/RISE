@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Parcours « J'ai envie de… » : pause, état d'esprit, activité alternative, issue.
-/// Une envie s'enregistre sans jugement, qu'elle soit surmontée ou non.
+/// Parcours « J'ai envie de… » en deux gestes : une pause pour respirer (que l'on peut passer),
+/// puis un seul écran pour dire si l'on a tenu bon ou craqué. Une envie s'enregistre sans jugement.
 struct UrgeFlowView: View {
     let plan: RecoveryPlan
 
@@ -11,17 +11,16 @@ struct UrgeFlowView: View {
     @Environment(\.riseCurrency) private var currency
     @Query private var goals: [SavingsGoal]
 
-    private enum Step: Int, CaseIterable { case pause, feeling, alternative, outcome, done }
+    private enum Step: Int, CaseIterable { case pause, outcome, done }
 
     @State private var step: Step = .pause
     @State private var pauseCompleted = false
-    @State private var intensity = 3
     @State private var mood: Mood?
-    @State private var trigger = ""
-    @State private var alternative: String?
     @State private var avoidedText = ""
     @State private var betText = ""
     @State private var outcome: UrgeOutcome?
+    @State private var isNotingSlip = false
+    @State private var idea = UrgeFlowView.alternatives.randomElement() ?? "Marcher 10 minutes"
 
     static let alternatives = [
         "Marcher 10 minutes", "Appeler un proche", "Boire un grand verre d'eau", "Faire quelques pompes",
@@ -32,19 +31,13 @@ struct UrgeFlowView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: RiseSpacing.l) {
-                    if step != .done {
-                        ProgressView(value: Double(step.rawValue + 1), total: Double(Step.allCases.count - 1))
-                            .tint(RiseColor.recovery)
-                    }
                     switch step {
                     case .pause:
                         BreathingPauseView { completed in
                             pauseCompleted = completed
-                            advance(to: .feeling)
+                            advance(to: .outcome)
                         }
                         .frame(maxWidth: .infinity)
-                    case .feeling: feelingStep
-                    case .alternative: alternativeStep
                     case .outcome: outcomeStep
                     case .done: doneStep
                     }
@@ -65,110 +58,91 @@ struct UrgeFlowView: View {
 
     // MARK: Étapes
 
-    private var feelingStep: some View {
-        VStack(alignment: .leading, spacing: RiseSpacing.m) {
-            stepTitle("Comment te sens-tu ?", subtitle: "Noter ce que tu ressens aide à repérer ce qui déclenche tes envies.")
-
-            Text("Intensité de l'envie").font(.riseCardTitle)
-            HStack(spacing: RiseSpacing.xs) {
-                ForEach(1...5, id: \.self) { level in
-                    Button {
-                        intensity = level
-                    } label: {
-                        Text("\(level)")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(intensity == level ? RiseColor.onTint : RiseColor.ink)
-                            .background(intensity == level ? RiseColor.recovery : RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.chip, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Intensité \(level) sur 5")
-                }
-            }
-
-            Text("Humeur").font(.riseCardTitle)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: RiseSpacing.xs)], spacing: RiseSpacing.xs) {
-                ForEach(Mood.allCases) { option in
-                    Button {
-                        mood = option
-                    } label: {
-                        Label(option.label, systemImage: option.symbol)
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(mood == option ? RiseColor.onTint : RiseColor.ink)
-                            .background(mood == option ? RiseColor.recovery : RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.chip, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            TextField("Qu'est-ce qui a déclenché l'envie ? (facultatif)", text: $trigger, axis: .vertical)
-                .lineLimit(1...3)
-                .padding(RiseSpacing.s)
-                .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
-
-            Button("Continuer") { advance(to: .alternative) }
-                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
-        }
-    }
-
-    private var alternativeStep: some View {
-        VStack(alignment: .leading, spacing: RiseSpacing.m) {
-            stepTitle("Et si tu faisais autre chose ?", subtitle: "Choisis une activité pour les 10 prochaines minutes.")
-
-            ForEach(Self.alternatives, id: \.self) { option in
-                Button {
-                    alternative = option
-                } label: {
-                    HStack {
-                        Text(option).foregroundStyle(RiseColor.ink)
-                        Spacer()
-                        Image(systemName: alternative == option ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(alternative == option ? RiseColor.recovery : RiseColor.inkSecondary)
-                    }
-                    .padding(RiseSpacing.s + 2)
-                    .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-
-            if let goal = goals.filter({ !$0.isArchived }).first {
-                RiseCard {
-                    Label("Pense à ton objectif « \(goal.name) » : chaque envie surmontée t'en rapproche.", systemImage: goal.symbolName)
-                        .font(.footnote)
-                        .foregroundStyle(RiseColor.inkSecondary)
-                }
-            }
-
-            Button("Continuer") { advance(to: .outcome) }
-                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
-        }
-    }
-
     private var outcomeStep: some View {
         VStack(alignment: .leading, spacing: RiseSpacing.m) {
-            stepTitle("Où en est l'envie ?", subtitle: "Réponds honnêtement : il n'y a pas de mauvaise réponse.")
-
-            choice(.resisted, title: "L'envie est passée, je tiens bon", systemImage: "hand.raised.fill")
-            if outcome == .resisted {
-                amountRow(title: "Somme que je garde (estimation)", text: $avoidedText)
+            VStack(alignment: .leading, spacing: RiseSpacing.xxs) {
+                Text("Où en est l'envie ?").font(.title2.weight(.semibold)).foregroundStyle(RiseColor.ink)
+                Text("Réponds honnêtement : il n'y a pas de mauvaise réponse.").font(.subheadline).foregroundStyle(RiseColor.inkSecondary)
             }
-            choice(.bet, title: plan.addiction.gaveInLabel, systemImage: "arrow.uturn.backward")
-            if outcome == .bet {
+
+            Label("Idée : \(idea.lowercased()) pendant que l'envie redescend.", systemImage: "lightbulb")
+                .font(.subheadline)
+                .foregroundStyle(RiseColor.ink)
+                .padding(RiseSpacing.s + 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+
+            moodChips
+
+            if !isNotingSlip {
+                amountRow(title: "Somme que je garde", text: $avoidedText)
+
+                Button {
+                    outcome = .resisted
+                    save()
+                } label: {
+                    Label("J'ai tenu bon", systemImage: "hand.raised.fill")
+                }
+                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
+
+                Button {
+                    withAnimation(.snappy) { isNotingSlip = true }
+                } label: {
+                    Label(plan.addiction.gaveInLabel, systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(RiseSecondaryButtonStyle(tint: RiseColor.recovery))
+            } else {
                 amountRow(title: plan.addiction.spendingNoun == "Mises" ? "Montant misé" : "Montant dépensé", text: $betText)
                 Text("Ce n'est pas un échec. Noter cette dépense t'aide à mieux comprendre tes habitudes, et le parcours continue.")
                     .font(.footnote)
                     .foregroundStyle(RiseColor.inkSecondary)
+                Button("Enregistrer") {
+                    outcome = .bet
+                    save()
+                }
+                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
+                Button("Finalement, j'ai tenu bon") {
+                    withAnimation(.snappy) { isNotingSlip = false }
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity)
+                .tint(RiseColor.recovery)
             }
 
-            Button("Enregistrer", action: save)
-                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
-                .disabled(outcome == nil)
+            if let goal = goals.filter({ !$0.isArchived }).first {
+                Label("Pense à ton objectif « \(goal.name) » : chaque envie surmontée t'en rapproche.", systemImage: goal.symbolName)
+                    .font(.footnote)
+                    .foregroundStyle(RiseColor.inkSecondary)
+            }
         }
         .onAppear {
             if avoidedText.isEmpty, plan.usualBetAmount > 0 {
-                let usual = plan.usualBetAmount
-                avoidedText = MoneyFormatter.inputString(usual, currency: currency)
+                avoidedText = MoneyFormatter.inputString(plan.usualBetAmount, currency: currency)
+            }
+        }
+    }
+
+    /// Humeur facultative : elle alimente l'analyse des moments à risque.
+    private var moodChips: some View {
+        VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+            Text("Comment te sens-tu ? (facultatif)").font(.footnote.weight(.medium)).foregroundStyle(RiseColor.inkSecondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: RiseSpacing.xs) {
+                    ForEach(Mood.allCases) { option in
+                        Button {
+                            mood = mood == option ? nil : option
+                        } label: {
+                            Label(option.label, systemImage: option.symbol)
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, RiseSpacing.s)
+                                .frame(minHeight: 36)
+                                .foregroundStyle(mood == option ? RiseColor.onTint : RiseColor.ink)
+                                .background(mood == option ? RiseColor.recovery : RiseColor.surface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(mood == option ? .isSelected : [])
+                    }
+                }
             }
         }
     }
@@ -197,30 +171,6 @@ struct UrgeFlowView: View {
 
     // MARK: Éléments
 
-    private func stepTitle(_ title: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: RiseSpacing.xxs) {
-            Text(title).font(.title2.weight(.semibold)).foregroundStyle(RiseColor.ink)
-            Text(subtitle).font(.subheadline).foregroundStyle(RiseColor.inkSecondary)
-        }
-    }
-
-    private func choice(_ value: UrgeOutcome, title: String, systemImage: String) -> some View {
-        Button {
-            outcome = value
-        } label: {
-            HStack(spacing: RiseSpacing.s) {
-                Image(systemName: systemImage).foregroundStyle(RiseColor.recovery).frame(width: 28)
-                Text(title).foregroundStyle(RiseColor.ink)
-                Spacer()
-                Image(systemName: outcome == value ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(outcome == value ? RiseColor.recovery : RiseColor.inkSecondary)
-            }
-            .padding(RiseSpacing.s + 2)
-            .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
     private func amountRow(title: String, text: Binding<String>) -> some View {
         HStack {
             Text(title).font(.subheadline).foregroundStyle(RiseColor.inkSecondary)
@@ -248,13 +198,12 @@ struct UrgeFlowView: View {
         guard let outcome else { return }
         let avoided = outcome == .resisted ? (MoneyFormatter.parse(avoidedText, currency: currency) ?? 0) : 0
         let urge = UrgeLog(
-            intensity: intensity, mood: mood ?? .calm, trigger: trigger.trimmingCharacters(in: .whitespacesAndNewlines),
-            pauseCompleted: pauseCompleted, alternative: alternative ?? "", outcome: outcome, avoidedAmount: avoided
+            intensity: 3, mood: mood ?? .calm, pauseCompleted: pauseCompleted, outcome: outcome, avoidedAmount: avoided
         )
         modelContext.insert(urge)
         urge.plan = plan
         if outcome == .bet, let amount = MoneyFormatter.parse(betText, currency: currency), amount > 0 {
-            modelContext.insert(LedgerEntry(amount: amount, kind: .expense, title: plan.displayName, note: trigger, category: plan.category))
+            modelContext.insert(LedgerEntry(amount: amount, kind: .expense, title: plan.displayName, category: plan.category))
         }
         try? modelContext.save()
         Haptics.success()

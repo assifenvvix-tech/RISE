@@ -1,30 +1,28 @@
 import SwiftData
 import SwiftUI
 
-/// Premier lancement : bienvenue, prénom et devise, budget de départ, protection et rappels.
+/// Premier lancement en trois écrans : bienvenue (prénom et monnaie), budget de départ, habitude à suivre.
+/// Les rappels et Face ID sont proposés plus tard sur l'accueil, après la première opération.
 /// Tout reste modifiable ensuite dans Paramètres.
 struct OnboardingView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(SettingsKey.userName) private var userName = ""
     @AppStorage(SettingsKey.currencyCode) private var currencyCode = Currency.default.code
     @AppStorage(SettingsKey.plannedMonthlyIncome) private var plannedIncome = 0
-    @AppStorage(SettingsKey.biometricLockEnabled) private var lockEnabled = false
     @AppStorage(SettingsKey.onboardingCompleted) private var onboardingCompleted = false
 
-    enum Step: Int, CaseIterable { case welcome, profile, budget, habits, protection }
+    enum Step: Int, CaseIterable { case welcome, budget, habits }
     enum BudgetChoice { case example, blank }
 
     @State private var step: Step = .welcome
     @State private var budgetChoice: BudgetChoice = .blank
     @State private var incomeText = ""
-    @State private var wantsNotifications = true
-    @State private var errorMessage: String?
 
     private var currency: Currency { Currency.with(code: currencyCode) }
 
     var body: some View {
         if step == .habits {
-            AddictionSetupView(isOnboarding: true) { step = .protection }
+            AddictionSetupView(isOnboarding: true) { Task { await finish() } }
                 .transition(.opacity)
         } else {
             mainFlow
@@ -43,9 +41,7 @@ struct OnboardingView: View {
                 Group {
                     switch step {
                     case .welcome: welcome
-                    case .profile: profile
                     case .budget: budget
-                    case .protection: protection
                     case .habits: EmptyView()
                     }
                 }
@@ -63,41 +59,34 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: RiseSpacing.l) {
-            Spacer(minLength: 60)
+            Spacer(minLength: 24)
             Text("RISE")
                 .font(.system(size: 56, weight: .bold, design: .rounded))
                 .foregroundStyle(RiseColor.accent)
             Text("Your money. Your habits. Your future.")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(RiseColor.ink)
-            VStack(alignment: .leading, spacing: RiseSpacing.m) {
-                bullet("chart.pie.fill", RiseColor.accent, "Suis tes dépenses et ton budget du mois, simplement.")
-                bullet("shield.lefthalf.filled", RiseColor.gold, "Mets de côté pour le loyer et les grosses échéances.")
-                bullet("leaf.fill", RiseColor.recovery, "Réduis ou arrête une habitude qui te coûte (paris, alcool, tabac…), à ton rythme.")
+            VStack(alignment: .leading, spacing: RiseSpacing.s) {
+                bullet("chart.pie.fill", RiseColor.accent, "Suis tes dépenses et ton budget du mois.")
+                bullet("leaf.fill", RiseColor.recovery, "Réduis ou arrête une habitude qui te coûte (paris, alcool, tabac…).")
                 bullet("lock.iphone", RiseColor.inkSecondary, "Tout reste sur ton iPhone. Aucun compte, aucun serveur.")
             }
-            .padding(.top, RiseSpacing.m)
-        }
-    }
-
-    private var profile: some View {
-        VStack(alignment: .leading, spacing: RiseSpacing.l) {
-            title("Faisons connaissance", "Ton prénom sert seulement à te saluer sur l'accueil.")
-            TextField("Ton prénom (facultatif)", text: $userName)
-                .textContentType(.givenName)
-                .padding()
-                .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
             VStack(alignment: .leading, spacing: RiseSpacing.s) {
-                Text("Ta monnaie").font(.riseCardTitle)
-                Picker("Monnaie", selection: $currencyCode) {
-                    ForEach(Currency.all) { Text($0.name).tag($0.code) }
+                TextField("Ton prénom (facultatif)", text: $userName)
+                    .textContentType(.givenName)
+                    .padding()
+                    .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+                HStack {
+                    Text("Ta monnaie").foregroundStyle(RiseColor.ink)
+                    Spacer()
+                    Picker("Monnaie", selection: $currencyCode) {
+                        ForEach(Currency.all) { Text($0.name).tag($0.code) }
+                    }
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(.menu)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
                 .padding(.vertical, RiseSpacing.xs)
                 .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
-                Text("Les montants ne sont pas convertis : choisis la monnaie que tu utilises au quotidien.")
-                    .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
             }
         }
     }
@@ -106,7 +95,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: RiseSpacing.l) {
             title("Ton budget de départ", "Tu pourras tout ajuster ensuite, catégorie par catégorie.")
             choiceCard(.example, icon: "list.bullet.rectangle.portrait", title: "Partir d'un exemple",
-                       detail: "Budgets types (alimentation, transport, loyer en provision…) à adapter. Montants pensés en FCFA.")
+                       detail: "Budgets types (alimentation, transport, loyer mis de côté chaque mois…) à adapter. Montants pensés en FCFA.")
             choiceCard(.blank, icon: "square.dashed", title: "Partir de zéro",
                        detail: "Aucune catégorie budgétée : tu définis tes montants toi-même.")
             if budgetChoice == .blank {
@@ -129,42 +118,6 @@ struct OnboardingView: View {
         }
     }
 
-    private var protection: some View {
-        VStack(alignment: .leading, spacing: RiseSpacing.l) {
-            title("Protection et rappels", "Deux réglages facultatifs, modifiables à tout moment.")
-            RiseCard {
-                Toggle(isOn: Binding(
-                    get: { lockEnabled },
-                    set: { newValue in
-                        if newValue {
-                            Task { if await AppLockService.confirmOwner() { lockEnabled = true } }
-                        } else {
-                            lockEnabled = false
-                        }
-                    }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Verrouiller avec \(AppLockService.biometryName)").font(.headline)
-                        Text("Personne d'autre ne voit tes finances.").font(.footnote).foregroundStyle(RiseColor.inkSecondary)
-                    }
-                }
-                .disabled(!AppLockService.canAuthenticate)
-            }
-            RiseCard {
-                Toggle(isOn: $wantsNotifications) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Rappels et encouragements").font(.headline)
-                        Text("Rappel du soir pour noter tes dépenses, bilan du dimanche, dépassements de budget. iOS te demandera l'autorisation.")
-                            .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
-                    }
-                }
-            }
-            if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundStyle(RiseColor.critical)
-            }
-        }
-    }
-
     // MARK: Navigation
 
     private var footer: some View {
@@ -174,12 +127,8 @@ struct OnboardingView: View {
                     .buttonStyle(.riseSecondary)
                     .frame(maxWidth: 120)
             }
-            Button(step == .welcome ? "Commencer" : (step == .protection ? "Terminer" : "Continuer")) {
-                if step == .protection {
-                    Task { await finish() }
-                } else {
-                    step = Step(rawValue: step.rawValue + 1) ?? .protection
-                }
+            Button(step == .welcome ? "Commencer" : "Continuer") {
+                step = Step(rawValue: step.rawValue + 1) ?? .habits
             }
             .buttonStyle(.risePrimary)
         }
@@ -195,16 +144,11 @@ struct OnboardingView: View {
             case .blank:
                 plannedIncome = Int(MoneyFormatter.parse(incomeText, currency: currency) ?? 0)
             }
+            try SeedDataService.addDefaultAlertRuleIfNeeded(in: modelContext, currency: currency)
             try modelContext.save()
         } catch {
-            errorMessage = "Le budget de départ n'a pas pu être créé. Tu pourras le définir dans Paramètres."
-        }
-        UserDefaults.standard.set(wantsNotifications, forKey: SettingsKey.dailyReminderEnabled)
-        UserDefaults.standard.set(wantsNotifications, forKey: SettingsKey.weeklyReviewEnabled)
-        UserDefaults.standard.set(wantsNotifications, forKey: SettingsKey.budgetAlertsEnabled)
-        if wantsNotifications {
-            _ = await NotificationService.requestAuthorization()
-            await NotificationService.reschedule()
+            // Le budget reste définissable dans Paramètres : on ne bloque pas l'arrivée dans l'app.
+            print("Onboarding : budget de départ non créé (\(error))")
         }
         Haptics.success()
         onboardingCompleted = true

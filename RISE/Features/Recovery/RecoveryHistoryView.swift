@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Historique complet : envies surmontées, paliers, reprises. Groupé par mois.
+/// Journal complet : envies surmontées, paliers, reprises, groupés par mois, avec l'accès aux moments à risque.
 struct RecoveryHistoryView: View {
     let events: [RecoveryEvent]
+    var bets: [BetValue] = []
+    var urges: [UrgeValue] = []
 
     private var byMonth: [(month: Date, events: [RecoveryEvent])] {
         let calendar = Calendar.rise
@@ -13,6 +15,13 @@ struct RecoveryHistoryView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink { VulnerabilityView(bets: bets, urges: urges) } label: {
+                    Label("Mes moments à risque", systemImage: "clock.badge.exclamationmark")
+                }
+            } footer: {
+                Text("Les jours et heures où les envies et les écarts reviennent le plus souvent.")
+            }
             if events.isEmpty {
                 ContentUnavailableView("Aucun événement", systemImage: "calendar", description: Text("Tes envies surmontées, tes paliers et tes reprises apparaîtront ici."))
                     .listRowBackground(Color.clear)
@@ -27,7 +36,7 @@ struct RecoveryHistoryView: View {
         }
         .scrollContentBackground(.hidden)
         .background(RiseColor.background)
-        .navigationTitle("Historique")
+        .navigationTitle("Journal")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

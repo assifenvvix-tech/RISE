@@ -68,13 +68,11 @@ final class RISEUITests: XCTestCase {
 
     func testOnboardingWithExampleBudget() {
         launch(onboarded: false)
+        // Trois écrans : bienvenue (prénom, monnaie), budget de départ, habitude.
         app.buttons["Commencer"].waitAndTap()
-        app.buttons["Continuer"].waitAndTap()
         button(containing: "Partir d'un exemple").waitAndTap()
         app.buttons["Continuer"].waitAndTap()
         app.buttons["Aucune, continuer"].waitAndTap()
-        // En mode test, la demande d'autorisation des notifications est ignorée.
-        app.buttons["Terminer"].waitAndTap()
 
         XCTAssertTrue(app.staticTexts["Reste à dépenser ce mois"].waitForExistence(timeout: 5))
         XCTAssertTrue(amountText("761", "667").exists, "Le budget d'exemple (761 667) doit apparaître sur l'accueil")
@@ -148,12 +146,9 @@ final class RISEUITests: XCTestCase {
         launch()
         setUpHabit("Paris sportifs", amount: "5000")
         button(containing: "J'ai envie de parier").waitAndTap()
+        // Deux gestes : passer la pause, puis « J'ai tenu bon ».
         app.buttons["Je me sens prêt à continuer"].waitAndTap()
-        app.buttons["Continuer"].waitAndTap()
-        button(containing: "Marcher 10 minutes").waitAndTap()
-        app.buttons["Continuer"].waitAndTap()
-        button(containing: "L'envie est passée").waitAndTap()
-        app.buttons["Enregistrer"].waitAndTap()
+        button(containing: "J'ai tenu bon").waitAndTap()
         XCTAssertTrue(app.staticTexts["Bravo, tu as tenu bon."].waitForExistence(timeout: 5))
         app.buttons["Fermer"].firstMatch.waitAndTap()
 

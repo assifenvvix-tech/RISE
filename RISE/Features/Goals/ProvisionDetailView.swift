@@ -78,7 +78,7 @@ struct ProvisionDetailView: View {
         .toolbar {
             Menu {
                 Button("Modifier", systemImage: "pencil") { isEditing = true }
-                Button("Archiver la provision", systemImage: "archivebox", role: .destructive) { isConfirmingArchive = true }
+                Button("Archiver la réserve", systemImage: "archivebox", role: .destructive) { isConfirmingArchive = true }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -92,7 +92,7 @@ struct ProvisionDetailView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $isEditing) { ProvisionEditorView(provision: provision) }
-        .confirmationDialog("Archiver cette provision ?", isPresented: $isConfirmingArchive, titleVisibility: .visible) {
+        .confirmationDialog("Archiver cette réserve ?", isPresented: $isConfirmingArchive, titleVisibility: .visible) {
             Button("Archiver", role: .destructive) {
                 provision.isArchived = true
                 try? modelContext.save()

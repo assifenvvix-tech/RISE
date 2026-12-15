@@ -105,7 +105,7 @@ struct DataManagementView: View {
                 }
             }
         } message: {
-            Text("Opérations, budgets, objectifs, provisions et parcours Recovery seront supprimés. Pense à exporter une sauvegarde avant.")
+            Text("Opérations, budgets, objectifs, réserves et parcours Recovery seront supprimés. Pense à exporter une sauvegarde avant.")
         }
         .alert("RISE", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}

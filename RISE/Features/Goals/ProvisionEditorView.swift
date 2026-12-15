@@ -15,7 +15,7 @@ struct ProvisionEditorView: View {
     @State private var monthlyText = ""
     @State private var dueDate = Calendar.rise.date(byAdding: .year, value: 1, to: .now) ?? .now
     @State private var recurrence: ProvisionRecurrence = .yearly
-    @State private var autoDeposit = false
+    @State private var autoDeposit = true
     @State private var didLoad = false
 
     private let calendar = Calendar.rise
@@ -60,7 +60,7 @@ struct ProvisionEditorView: View {
                             monthlyText = MoneyFormatter.inputString(suggestedMonthly, currency: currency)
                         }
                     }
-                    Toggle("Verser automatiquement chaque mois", isOn: $autoDeposit)
+                    Toggle("Mettre de côté automatiquement chaque mois", isOn: $autoDeposit)
                 } footer: {
                     Text("Sans versement automatique, RISE te propose la mensualité sur l'Accueil en début de mois.")
                 }
@@ -68,7 +68,7 @@ struct ProvisionEditorView: View {
                     SymbolPicker(selection: $symbol, tint: RiseColor.gold)
                 }
             }
-            .navigationTitle(provision == nil ? "Nouvelle provision" : "Modifier la provision")
+            .navigationTitle(provision == nil ? "Mettre de côté" : "Modifier la réserve")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }

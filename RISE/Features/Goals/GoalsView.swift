@@ -56,9 +56,9 @@ struct GoalsView: View {
                     }
                 }
 
-                SectionHeader(title: "Provisions")
+                SectionHeader(title: "Mis de côté")
                 if snapshot.provisions.isEmpty {
-                    emptyCard("Lisse une dépense future, comme le loyer annuel, en la mettant de côté chaque mois.", systemImage: "calendar.badge.clock")
+                    emptyCard("Mets de côté un peu chaque mois pour une grosse dépense à venir, comme le loyer annuel.", systemImage: "calendar.badge.clock")
                 } else {
                     ForEach(snapshot.provisions) { provision in
                         Button { onSelectProvision(provision.id) } label: { ProvisionCard(provision: provision) }
@@ -78,7 +78,7 @@ struct GoalsView: View {
                             Button("Nouvel objectif", systemImage: "target", action: onAddGoal)
                         }
                         if let onAddProvision {
-                            Button("Nouvelle provision", systemImage: "calendar.badge.clock", action: onAddProvision)
+                            Button("Mettre de côté pour une échéance", systemImage: "calendar.badge.clock", action: onAddProvision)
                         }
                     } label: {
                         Image(systemName: "plus").font(.body.weight(.semibold))

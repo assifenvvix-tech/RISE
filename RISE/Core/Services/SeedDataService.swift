@@ -59,6 +59,18 @@ enum SeedDataService {
     static let exampleRentMonthly: Int64 = 230_000
 
     /// Applique le budget d'exemple au mois courant (montants exprimés dans l'unité principale de la devise).
+    /// Seuil d'alerte proposé d'office : 50 000 FCFA, comme dans le cahier des charges.
+    /// Pour les autres monnaies, aucun seuil n'est créé : chacun définit le sien dans Paramètres.
+    static func defaultAlertAmount(for currency: Currency) -> Int64? {
+        currency.code == Currency.xof.code || currency.code == Currency.xaf.code ? 50_000 * currency.minorUnitsPerMajor : nil
+    }
+
+    /// Crée le seuil d'alerte par défaut à la fin de l'accueil, s'il n'existe encore aucun seuil.
+    static func addDefaultAlertRuleIfNeeded(in context: ModelContext, currency: Currency) throws {
+        guard let amount = defaultAlertAmount(for: currency), try context.fetchCount(FetchDescriptor<AlertRule>()) == 0 else { return }
+        context.insert(AlertRule(amount: amount))
+    }
+
     static func applyExampleBudget(in context: ModelContext, currency: Currency, now: Date = .now, calendar: Calendar = .rise) throws {
         try seedCategoriesIfNeeded(in: context)
         let categories = try context.fetch(FetchDescriptor<BudgetCategory>())
@@ -82,6 +94,8 @@ enum SeedDataService {
             recurrence: .yearly,
             startMonth: month
         )
+        // Mis de côté automatiquement chaque mois : une confirmation de moins à faire.
+        rent.autoDeposit = true
         if !existingRent { context.insert(rent) }
         UserDefaults.standard.set(Int(exampleIncome * factor), forKey: SettingsKey.plannedMonthlyIncome)
         try context.save()

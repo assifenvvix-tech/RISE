@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Outils du parcours Recovery.
 enum RecoveryTool: String, Identifiable, Hashable {
-    case history, vulnerability, plan, share, block, addHabit, coach
+    case history, plan, addHabit, coach
 
     var id: Self { self }
 }
@@ -89,7 +89,7 @@ private struct RecoveryScreen: View {
             EntryEditorView(entry: nil, initialKind: .expense, initialCategory: plan?.category)
         }
         .sheet(isPresented: $isEditingPlan) {
-            RecoveryPlanEditor(plan: plan)
+            RecoveryPlanEditor(plan: plan, snapshot: snapshot)
         }
         .sheet(isPresented: $isAddingHabit) {
             AddictionSetupView(alreadyTracked: Set(plans.map(\.addiction)))
@@ -100,13 +100,7 @@ private struct RecoveryScreen: View {
         .navigationDestination(item: $tool) { tool in
             switch tool {
             case .history:
-                RecoveryHistoryView(events: snapshot.events)
-            case .vulnerability:
-                VulnerabilityView(bets: builder.bets(from: entries, plan: plan), urges: builder.urges(urges, for: plan).map(\.value))
-            case .share:
-                TrustedShareView(snapshot: snapshot, plan: plan)
-            case .block:
-                ScreenTimeGuideView()
+                RecoveryHistoryView(events: snapshot.events, bets: builder.bets(from: entries, plan: plan), urges: builder.urges(urges, for: plan).map(\.value))
             case .plan, .addHabit, .coach:
                 EmptyView()
             }
@@ -128,6 +122,7 @@ struct RecoveryView: View {
     var onTool: (RecoveryTool) -> Void = { _ in }
 
     @Environment(\.riseCurrency) private var currency
+    @State private var tipIndex = 0
 
     var body: some View {
         ScrollView {
@@ -292,19 +287,11 @@ struct RecoveryView: View {
             SectionHeader(title: "Outils")
             RiseCard(padding: 0) {
                 VStack(spacing: 0) {
-                    toolRow(snapshot.addiction.spendingNoun == "Mises" ? "Noter une mise" : "Noter une dépense", systemImage: "plus.circle", action: onLogBet)
+                    toolRow("Noter un écart", systemImage: "plus.circle", action: onLogBet)
                     Divider().padding(.leading, 56)
-                    toolRow("Historique des progrès", systemImage: "calendar") { onTool(.history) }
-                    Divider().padding(.leading, 56)
-                    toolRow("Périodes à risque", systemImage: "clock.badge.exclamationmark") { onTool(.vulnerability) }
+                    toolRow("Journal et moments à risque", systemImage: "calendar") { onTool(.history) }
                     Divider().padding(.leading, 56)
                     toolRow("Mon plan", systemImage: "list.bullet.clipboard") { onTool(.plan) }
-                    Divider().padding(.leading, 56)
-                    toolRow("Partager un bilan", systemImage: "person.2") { onTool(.share) }
-                    if snapshot.addiction.hasScreenTimeGuide {
-                        Divider().padding(.leading, 56)
-                        toolRow("Bloquer les sites et les applis", systemImage: "hand.raised.slash") { onTool(.block) }
-                    }
                 }
             }
         }
@@ -379,7 +366,9 @@ struct RecoveryView: View {
             SectionHeader(title: "Ton coach")
             RiseCard {
                 VStack(alignment: .leading, spacing: RiseSpacing.m) {
-                    ForEach(coachTips.prefix(4)) { tip in
+                    // Un seul conseil à la fois : le plus important d'abord (sécurité, argent…).
+                    if !coachTips.isEmpty {
+                        let tip = coachTips[tipIndex % coachTips.count]
                         HStack(alignment: .top, spacing: RiseSpacing.s) {
                             CategoryIcon(systemImage: tip.symbol, tint: tip.kind == .safety ? RiseColor.critical : RiseColor.recovery, size: 30)
                             VStack(alignment: .leading, spacing: 2) {
@@ -389,6 +378,17 @@ struct RecoveryView: View {
                             }
                         }
                         .accessibilityElement(children: .combine)
+                        .id(tip.id)
+                        .transition(.opacity)
+                        if coachTips.count > 1 {
+                            Button {
+                                withAnimation(.snappy) { tipIndex = (tipIndex + 1) % coachTips.count }
+                            } label: {
+                                Label("Autre conseil (\(tipIndex % coachTips.count + 1)/\(coachTips.count))", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.footnote.weight(.medium))
+                            }
+                            .tint(RiseColor.recovery)
+                        }
                     }
                     switch coachAvailability {
                     case .available:

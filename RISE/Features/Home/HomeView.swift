@@ -46,6 +46,7 @@ private struct HomeScreen: View {
     @Query private var goals: [SavingsGoal]
     @Query private var urges: [UrgeLog]
     @Query(sort: \RecoveryPlan.startDate) private var plans: [RecoveryPlan]
+    @AppStorage(SettingsKey.setupPromptDone) private var setupPromptDone = false
 
     @State private var isAddingEntry = false
 
@@ -62,7 +63,8 @@ private struct HomeScreen: View {
                 Haptics.success()
             },
             onAddEntry: { isAddingEntry = true },
-            onOpen: onOpen
+            onOpen: onOpen,
+            showsSetupPrompt: !setupPromptDone && !entries.isEmpty
         )
         .sheet(isPresented: $isAddingEntry) {
             EntryEditorView(entry: nil)
@@ -76,8 +78,8 @@ struct HomeView: View {
     var onConfirmProvision: (PendingProvisionItem) -> Void = { _ in }
     var onAddEntry: (() -> Void)? = nil
     var onOpen: (AppRoute) -> Void = { _ in }
-
-    @Environment(\.riseCurrency) private var currency
+    /// Rappels et Face ID sont proposés ici, après la première opération, plutôt qu'au premier lancement.
+    var showsSetupPrompt = false
 
     private var greeting: String {
         let hour = Calendar.rise.component(.hour, from: .now)
@@ -107,6 +109,10 @@ struct HomeView: View {
                     }
                     .buttonStyle(.risePrimary)
                     .accessibilityLabel("Ajouter une dépense")
+                }
+
+                if showsSetupPrompt {
+                    SetupPromptCard()
                 }
 
                 recentSection

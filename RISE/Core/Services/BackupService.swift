@@ -200,7 +200,7 @@ enum BackupService {
         func field(_ text: String) -> String {
             "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
-        var lines = ["Date;Type;Libellé;Catégorie;Objectif ou provision;Montant;Devise;Note"]
+        var lines = ["Date;Type;Libellé;Catégorie;Objectif ou réserve;Montant;Devise;Note"]
         for entry in entries {
             let amount = MoneyFormatter.decimalValue(entry.amount * entry.kind.sign, currency: currency)
             lines.append([

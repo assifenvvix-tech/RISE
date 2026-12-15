@@ -50,7 +50,7 @@ struct BudgetSettingsView: View {
                         .monospacedDigit()
                 }
             } footer: {
-                Text("Total prévu = budgets des catégories + mensualités des provisions.")
+                Text("Total prévu = budgets des catégories + sommes mises de côté chaque mois.")
             }
 
             Section("Budgets par catégorie (ce mois-ci)") {
@@ -75,17 +75,17 @@ struct BudgetSettingsView: View {
                     LabeledContent(provision.name, value: "\(MoneyFormatter.string(provision.monthlyAmount, currency: currency)) / mois")
                 }
                 if activeProvisions.isEmpty {
-                    Text("Aucune provision. Crée-en une depuis l'onglet Objectifs.")
+                    Text("Rien de mis de côté. Commence depuis Argent, rubrique Objectifs.")
                         .foregroundStyle(RiseColor.inkSecondary)
                 }
             } header: {
-                Text("Provisions")
+                Text("Mis de côté chaque mois")
             }
 
             Section {
                 Button("Appliquer le budget d'exemple") { isConfirmingExample = true }
             } footer: {
-                Text("Revenus 1 000 000, loyer provisionné 230 000, alimentation 240 000, électricité 35 000, eau 1 667, internet 15 000, carburant 120 000, pharmacie 20 000, imprévus 100 000.")
+                Text("Revenus 1 000 000, loyer mis de côté 230 000, alimentation 240 000, électricité 35 000, eau 1 667, internet 15 000, carburant 120 000, pharmacie 20 000, imprévus 100 000.")
             }
         }
         .navigationTitle("Budget mensuel")
@@ -100,7 +100,7 @@ struct BudgetSettingsView: View {
                 incomeText = MoneyFormatter.inputString(Int64(UserDefaults.standard.integer(forKey: SettingsKey.plannedMonthlyIncome)), currency: currency)
             }
         } message: {
-            Text("Les budgets de ce mois sont remplacés et une provision « Loyer annuel » est créée. Tes opérations ne sont pas modifiées.")
+            Text("Les budgets de ce mois sont remplacés et une réserve « Loyer annuel » est créée. Tes opérations ne sont pas modifiées.")
         }
     }
 }

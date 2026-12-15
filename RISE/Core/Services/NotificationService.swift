@@ -74,7 +74,7 @@ enum NotificationService {
             result.append(Planned(
                 id: Identifier.goalReminder,
                 title: "Nouveau mois, nouveaux versements",
-                body: "Pense à alimenter tes objectifs d'épargne et tes provisions.",
+                body: "Pense à alimenter tes objectifs d'épargne et tes réserves.",
                 components: DateComponents(day: 1, hour: 9, minute: 0)
             ))
         }

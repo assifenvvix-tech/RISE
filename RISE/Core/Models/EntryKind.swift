@@ -30,8 +30,8 @@ enum EntryKind: String, CaseIterable, Codable, Sendable {
         case .income: "Revenu"
         case .savingDeposit: "Versement épargne"
         case .savingWithdrawal: "Retrait épargne"
-        case .provisionDeposit: "Versement provision"
-        case .provisionPayment: "Paiement sur provision"
+        case .provisionDeposit: "Mis de côté"
+        case .provisionPayment: "Payé depuis la réserve"
         }
     }
 }

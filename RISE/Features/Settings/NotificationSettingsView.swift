@@ -51,7 +51,7 @@ struct NotificationSettingsView: View {
                 Text("L'alerte de dépense importante s'affiche directement dans RISE au moment de la saisie : règle-la dans Seuils d'alerte.")
             }
         }
-        .navigationTitle("Notifications")
+        .navigationTitle("Rappels et notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh() }
         .onChange(of: dailyReminder) { _, _ in update() }

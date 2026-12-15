@@ -13,26 +13,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Profil") {
+                Section {
                     TextField("Ton prénom", text: $userName)
                         .textContentType(.givenName)
                         .submitLabel(.done)
-                }
-
-                Section("Budget et catégories") {
-                    NavigationLink { BudgetSettingsView() } label: {
-                        Label("Budget mensuel", systemImage: "chart.pie")
-                    }
-                    NavigationLink { CategoriesSettingsView() } label: {
-                        Label("Catégories", systemImage: "square.grid.2x2")
-                    }
-                    NavigationLink { AlertRulesView() } label: {
-                        Label("Seuils d'alerte", systemImage: "bell.badge")
-                    }
-                }
-
-                Section {
-                    Picker("Devise", selection: Binding(
+                    Picker("Monnaie", selection: Binding(
                         get: { currencyCode },
                         set: { newCode in
                             guard newCode != currencyCode else { return }
@@ -48,31 +33,39 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.navigationLink)
-                } header: {
-                    Text("Devise")
-                } footer: {
-                    Text("Exemple : \(MoneyFormatter.string(230_000 * Currency.with(code: currencyCode).minorUnitsPerMajor, currency: Currency.with(code: currencyCode))). Changer de devise garde les mêmes chiffres (230 000 reste 230 000) : RISE ne fait pas de conversion de taux de change. Les centimes sont arrondis si la nouvelle devise n'en a pas.")
-                }
-
-                Section("Notifications et confidentialité") {
-                    NavigationLink { NotificationSettingsView() } label: {
-                        Label("Notifications", systemImage: "bell")
+                    NavigationLink { BudgetSettingsView() } label: {
+                        Label("Budget mensuel", systemImage: "chart.pie")
                     }
-                    NavigationLink { PrivacySettingsView() } label: {
-                        Label("Confidentialité et \(AppLockService.biometryName)", systemImage: "faceid")
+                    NavigationLink { CategoriesSettingsView() } label: {
+                        Label("Catégories", systemImage: "square.grid.2x2")
                     }
-                    NavigationLink { TrustedContactView() } label: {
-                        Label("Personne de confiance", systemImage: "person.2")
-                    }
-                }
-
-                Section("Apparence") {
                     Picker("Thème", selection: $appearance) {
                         ForEach(AppearancePreference.allCases) { option in
                             Text(option.label).tag(option)
                         }
                     }
-                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Toi et ton budget")
+                } footer: {
+                    Text("Changer de monnaie garde les mêmes chiffres (230 000 reste 230 000) : aucune conversion de taux de change.")
+                }
+
+                Section("Alertes et rappels") {
+                    NavigationLink { NotificationSettingsView() } label: {
+                        Label("Rappels et notifications", systemImage: "bell")
+                    }
+                    NavigationLink { AlertRulesView() } label: {
+                        Label("Seuils d'alerte", systemImage: "bell.badge")
+                    }
+                }
+
+                Section("Confidentialité") {
+                    NavigationLink { PrivacySettingsView() } label: {
+                        Label("Verrouillage \(AppLockService.biometryName)", systemImage: "faceid")
+                    }
+                    NavigationLink { TrustedContactView() } label: {
+                        Label("Personne de confiance", systemImage: "person.2")
+                    }
                 }
 
                 Section("Données") {

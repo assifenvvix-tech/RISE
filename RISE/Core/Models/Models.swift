@@ -427,3 +427,50 @@ final class UrgeLog {
         set { outcomeRaw = newValue.rawValue }
     }
 }
+
+/// Issue d'une envie de dépenser confiée à RISE.
+enum SpendingUrgeOutcome: String, Codable, CaseIterable, Sendable {
+    /// En cours de discussion.
+    case pending
+    /// La personne a renoncé : l'argent reste à elle.
+    case renounced
+    /// La personne a dépensé.
+    case spent
+    /// Règle des 24 heures : RISE relance le lendemain.
+    case waiting
+}
+
+/// Envie de dépenser discutée avec RISE (« J'ai envie de dépenser »).
+@Model
+final class SpendingUrge {
+    var uuid: UUID = UUID()
+    var date: Date = Date.now
+    var label: String = ""
+    var amount: Int64 = 0
+    /// Vrai si la personne a dit que c'était un besoin, faux pour une envie.
+    var isNeed: Bool = false
+    var outcomeRaw: String = SpendingUrgeOutcome.pending.rawValue
+    var decidedAt: Date?
+    /// Date de la relance (règle des 24 heures).
+    var remindAt: Date?
+    /// Habitude suivie concernée, si l'envie en relève (voir AddictionKind).
+    var addictionRaw: String?
+
+    init(label: String, amount: Int64, isNeed: Bool = false, date: Date = .now) {
+        self.uuid = UUID()
+        self.label = label
+        self.amount = amount
+        self.isNeed = isNeed
+        self.date = date
+    }
+
+    var outcome: SpendingUrgeOutcome {
+        get { SpendingUrgeOutcome(rawValue: outcomeRaw) ?? .pending }
+        set { outcomeRaw = newValue.rawValue }
+    }
+
+    var addiction: AddictionKind? {
+        get { addictionRaw.flatMap(AddictionKind.init(rawValue:)) }
+        set { addictionRaw = newValue?.rawValue }
+    }
+}

@@ -14,7 +14,7 @@ struct HomeTab: View {
         NavigationStack {
             Group {
                 if LaunchOptions.useDemoData {
-                    HomeView(snapshot: .preview, onOpen: router.open)
+                    HomeView(snapshot: .preview, onAddEntry: {}, onOpen: router.open, onSpendingUrge: {})
                 } else {
                     HomeScreen(onOpen: router.open)
                 }
@@ -47,15 +47,18 @@ private struct HomeScreen: View {
     @Query private var urges: [UrgeLog]
     @Query(sort: \RecoveryPlan.startDate) private var plans: [RecoveryPlan]
     @AppStorage(SettingsKey.setupPromptDone) private var setupPromptDone = false
+    @Query private var spendingUrges: [SpendingUrge]
 
     @State private var isAddingEntry = false
     @State private var isTellingDream = false
+    @State private var isTalkingSpending = false
+    @State private var waitingToDecide: SpendingUrge?
 
     var body: some View {
         HomeView(
             snapshot: SnapshotBuilder().home(
                 userName: userName, entries: entries, budgetLines: budgetLines,
-                provisions: provisions, goals: goals, urges: urges, plan: plans.first
+                provisions: provisions, goals: goals, urges: urges, plan: plans.first, spendingUrges: spendingUrges
             ),
             onConfirmProvision: { item in
                 guard let provision = provisions.first(where: { $0.uuid == item.id }) else { return }
@@ -66,6 +69,8 @@ private struct HomeScreen: View {
             onAddEntry: { isAddingEntry = true },
             onOpen: onOpen,
             onTellDream: { isTellingDream = true },
+            onSpendingUrge: { isTalkingSpending = true },
+            onDecideWaiting: { id in waitingToDecide = spendingUrges.first { $0.uuid == id } },
             showsSetupPrompt: !setupPromptDone && !entries.isEmpty
         )
         .sheet(isPresented: $isAddingEntry) {
@@ -73,6 +78,12 @@ private struct HomeScreen: View {
         }
         .fullScreenCover(isPresented: $isTellingDream) {
             AssistantOnboardingView(mode: .dreamOnly)
+        }
+        .sheet(isPresented: $isTalkingSpending) {
+            SpendingUrgeView()
+        }
+        .sheet(item: $waitingToDecide) { urge in
+            SpendingUrgeView(existing: urge)
         }
     }
 }
@@ -85,6 +96,10 @@ struct HomeView: View {
     var onOpen: (AppRoute) -> Void = { _ in }
     /// Ouvre la conversation avec RISE pour confier son rêve (personnes inscrites avant la 1.3).
     var onTellDream: (() -> Void)? = nil
+    /// Ouvre « J'ai envie de dépenser ».
+    var onSpendingUrge: (() -> Void)? = nil
+    /// Ouvre une envie mise en attente pour la trancher.
+    var onDecideWaiting: (UUID) -> Void = { _ in }
     /// Rappels et Face ID sont proposés ici, après la première opération, plutôt qu'au premier lancement.
     var showsSetupPrompt = false
 
@@ -110,21 +125,23 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                 }
 
+                spendingButtons
+
+                ForEach(snapshot.waitingUrges) { item in
+                    Button { onDecideWaiting(item.id) } label: { WaitingUrgeCard(item: item) }
+                        .buttonStyle(.plain)
+                }
+
+                if !snapshot.victories.isEmpty {
+                    VictoriesCard(summary: snapshot.victories)
+                }
+
                 ForEach(snapshot.pendingProvisions) { item in
                     PendingProvisionBanner(item: item) { onConfirmProvision(item) }
                 }
 
                 tappable("Voir les budgets par catégorie", .budgets) {
                     BudgetSummaryCard(snapshot: snapshot)
-                }
-
-                if let onAddEntry {
-                    Button(action: onAddEntry) {
-                        Label("Dépense", systemImage: "plus")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.risePrimary)
-                    .accessibilityLabel("Ajouter une dépense")
                 }
 
                 if showsSetupPrompt {
@@ -142,6 +159,30 @@ struct HomeView: View {
         }
         .background(RiseColor.background)
         .navigationTitle(greeting)
+    }
+
+    /// Le cœur de RISE : parler d'une envie avant de dépenser. La saisie directe reste à côté.
+    @ViewBuilder
+    private var spendingButtons: some View {
+        if onSpendingUrge != nil || onAddEntry != nil {
+            HStack(spacing: RiseSpacing.s) {
+                if let onSpendingUrge {
+                    Button(action: onSpendingUrge) {
+                        Label("J'ai envie de dépenser", systemImage: "bubble.left.and.bubble.right.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.risePrimary)
+                }
+                if let onAddEntry {
+                    Button(action: onAddEntry) {
+                        Label("Dépense", systemImage: "plus")
+                    }
+                    .buttonStyle(.riseSecondary)
+                    .frame(maxWidth: 130)
+                    .accessibilityLabel("Ajouter une dépense")
+                }
+            }
+        }
     }
 
     /// Les cinq dernières opérations, pour vérifier d'un coup d'œil ce qui a été noté.

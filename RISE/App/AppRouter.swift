@@ -21,6 +21,7 @@ enum AppRoute: String, Equatable, Sendable {
         case NotificationService.Identifier.goalReminder: self = .goals
         case _ where id.hasPrefix(NotificationService.Identifier.recoveryPrefix): self = .recovery
         case _ where id.hasPrefix(NotificationService.Identifier.budgetPrefix): self = .budgets
+        case _ where id.hasPrefix(NotificationService.Identifier.waitPrefix): self = .home
         default: return nil
         }
     }

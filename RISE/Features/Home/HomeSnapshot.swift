@@ -24,6 +24,10 @@ struct HomeSnapshot: Equatable {
     var recentEntries: [EntryItem] = []
     /// Le rêve confié à RISE (objectif de vie), s'il existe.
     var lifeGoal: LifeGoalItem? = nil
+    /// Victoires du mois : envies refusées et argent gardé.
+    var victories = VictorySummary(refusedCount: 0, keptAmount: 0)
+    /// Envies mises en attente (règle des 24 heures).
+    var waitingUrges: [WaitingUrgeItem] = []
 
     /// Montant consommé sur le budget du mois.
     var consumed: Int64 { currentSpending + provisionDeposits }
@@ -41,6 +45,16 @@ struct HomeSnapshot: Equatable {
             provisionsTotal: 0, pendingProvisions: [], goals: [], recovery: nil
         )
     }
+}
+
+/// Envie de dépenser mise en attente 24 heures.
+struct WaitingUrgeItem: Identifiable, Equatable {
+    let id: UUID
+    var label: String
+    var amount: Int64
+    var remindAt: Date
+    /// Vrai quand les 24 heures sont passées : c'est le moment de décider.
+    var isDue: Bool
 }
 
 /// Versement mensuel de provision à confirmer.
@@ -116,6 +130,7 @@ extension HomeSnapshot {
         lifeGoal: LifeGoalItem(
             id: UUID(), name: "Ouvrir mon commerce", systemImage: "storefront", saved: 450_000, target: 3_000_000,
             targetDate: Calendar.rise.date(byAdding: .year, value: 2, to: .now), photoData: nil
-        )
+        ),
+        victories: VictorySummary(refusedCount: 6, keptAmount: 85_000)
     )
 }

@@ -142,3 +142,57 @@ enum PhotoResizer {
         return resized.jpegData(compressionQuality: quality)
     }
 }
+
+/// Tableau des victoires du mois.
+struct VictoriesCard: View {
+    let summary: VictorySummary
+    @Environment(\.riseCurrency) private var currency
+
+    var body: some View {
+        RiseCard {
+            HStack(spacing: RiseSpacing.s) {
+                Image(systemName: "trophy.fill")
+                    .font(.title2)
+                    .foregroundStyle(RiseColor.gold)
+                    .frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mes victoires ce mois-ci").font(.riseCardTitle).foregroundStyle(RiseColor.ink)
+                    Text("Tu as refusé \(summary.refusedCount) envie\(summary.refusedCount > 1 ? "s" : "") et gardé \(MoneyFormatter.string(summary.keptAmount, currency: currency)).")
+                        .font(.subheadline)
+                        .foregroundStyle(RiseColor.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Envie mise en attente 24 heures.
+struct WaitingUrgeCard: View {
+    let item: WaitingUrgeItem
+    @Environment(\.riseCurrency) private var currency
+
+    var body: some View {
+        RiseCard {
+            HStack(spacing: RiseSpacing.s) {
+                Image(systemName: item.isDue ? "bell.badge.fill" : "hourglass")
+                    .font(.title3)
+                    .foregroundStyle(item.isDue ? RiseColor.accent : RiseColor.inkSecondary)
+                    .frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.isDue ? "Toujours envie ? C'est le moment de décider" : "En attente jusqu'à \(item.remindAt.formatted(.dateTime.weekday(.wide).hour().minute().locale(Locale(identifier: "fr_FR"))))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RiseColor.ink)
+                    Text("\(item.label) · \(MoneyFormatter.string(item.amount, currency: currency))")
+                        .font(.footnote)
+                        .foregroundStyle(RiseColor.inkSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(RiseColor.inkSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

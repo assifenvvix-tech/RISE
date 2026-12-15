@@ -57,6 +57,11 @@ struct RiseBackup: Codable, Equatable {
         var planID: UUID?
     }
 
+    struct Spending: Codable, Equatable {
+        var uuid: UUID, date: Date, label: String, amount: Int64, isNeed: Bool, outcomeRaw: String
+        var decidedAt: Date?, remindAt: Date?, addictionRaw: String?
+    }
+
     var version: Int
     var exportedAt: Date
     var app: String = "RISE"
@@ -70,6 +75,8 @@ struct RiseBackup: Codable, Equatable {
     var alertDecisions: [Decision]
     var recoveryPlans: [Plan]
     var urges: [Urge]
+    /// Ajouté en 1.3 (« J'ai envie de dépenser ») : absent des sauvegardes plus anciennes.
+    var spendingUrges: [Spending]? = nil
 }
 
 extension RiseBackup {
@@ -87,6 +94,7 @@ extension RiseBackup {
         amounts += alertDecisions.flatMap { [$0.amount, $0.thresholdAmount] }
         amounts += recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount, $0.spendingAmount ?? 0, $0.estimatedPastSpending ?? 0] }
         amounts += urges.map(\.avoidedAmount)
+        amounts += (spendingUrges ?? []).map(\.amount)
         guard amounts.allSatisfy({ (0...Self.maxAmount).contains($0) }) else { return false }
         guard entries.allSatisfy({ EntryKind(rawValue: $0.kindRaw) != nil }) else { return false }
         var ids: [UUID] = categories.map(\.uuid)
@@ -175,6 +183,10 @@ enum BackupService {
             },
             urges: try context.fetch(FetchDescriptor<UrgeLog>()).map {
                 .init(uuid: $0.uuid, date: $0.date, intensity: $0.intensity, moodRaw: $0.moodRaw, trigger: $0.trigger, pauseCompleted: $0.pauseCompleted, alternative: $0.alternative, outcomeRaw: $0.outcomeRaw, avoidedAmount: $0.avoidedAmount, note: $0.note, planID: $0.plan?.uuid)
+            },
+            spendingUrges: try context.fetch(FetchDescriptor<SpendingUrge>()).map {
+                .init(uuid: $0.uuid, date: $0.date, label: $0.label, amount: $0.amount, isNeed: $0.isNeed, outcomeRaw: $0.outcomeRaw,
+                      decidedAt: $0.decidedAt, remindAt: $0.remindAt, addictionRaw: $0.addictionRaw)
             }
         )
     }
@@ -304,6 +316,15 @@ enum BackupService {
             context.insert(urge)
             urge.plan = item.planID.flatMap { plans[$0] }
         }
+        for item in backup.spendingUrges ?? [] {
+            let spending = SpendingUrge(label: item.label, amount: item.amount, isNeed: item.isNeed, date: item.date)
+            spending.uuid = item.uuid
+            spending.outcomeRaw = item.outcomeRaw
+            spending.decidedAt = item.decidedAt
+            spending.remindAt = item.remindAt
+            spending.addictionRaw = item.addictionRaw
+            context.insert(spending)
+        }
         try context.save()
         importSettings(backup.settings, into: defaults)
     }
@@ -318,6 +339,7 @@ enum BackupService {
         try purge(AlertDecision.self)
         try purge(AlertRule.self)
         try purge(UrgeLog.self)
+        try purge(SpendingUrge.self)
         try purge(RecoveryPlan.self)
         try purge(SavingsGoal.self)
         try purge(Provision.self)

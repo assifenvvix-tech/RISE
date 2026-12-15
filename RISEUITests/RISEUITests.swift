@@ -96,6 +96,21 @@ final class RISEUITests: XCTestCase {
         require(button(containing: "Ouvrir mon commerce"), "Le rêve doit apparaître sur l'accueil")
     }
 
+    /// « J'ai envie de dépenser » : RISE comprend la phrase, on renonce, la victoire apparaît sur l'accueil.
+    func testSpendingUrgeRenouncedBecomesVictory() {
+        launch()
+        app.buttons["J'ai envie de dépenser"].waitAndTap()
+        let field = app.textFields["Mon envie"].firstMatch
+        field.waitAndTap()
+        app.typeText("Sortie ce soir 25000")
+        app.buttons["Envoyer"].waitAndTap()
+        app.buttons["C'est une envie"].waitAndTap()
+        app.buttons["J'y renonce"].waitAndTap()
+        require(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Bravo' AND label CONTAINS '25'")).firstMatch, "RISE doit féliciter")
+        app.buttons["Fermer"].firstMatch.waitAndTap()
+        require(app.staticTexts["Mes victoires ce mois-ci"], "Le tableau des victoires doit apparaître")
+    }
+
     /// Saisie rapide depuis l'accueil : montant, puis un toucher sur la catégorie enregistre.
     func testQuickExpenseFromHomeInThreeGestures() {
         launch()

@@ -68,7 +68,8 @@ extension SnapshotBuilder {
         provisions: [Provision],
         goals: [SavingsGoal],
         urges: [UrgeLog],
-        plan: RecoveryPlan?
+        plan: RecoveryPlan?,
+        spendingUrges: [SpendingUrge] = []
     ) -> HomeSnapshot {
         let values = entries.map(\.value)
         let activeProvisions = provisions.filter { !$0.isArchived }
@@ -112,7 +113,18 @@ extension SnapshotBuilder {
             lifeGoal: activeGoals.first(where: \.isLifeGoal).map { goal in
                 LifeGoalItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal),
                              target: goal.targetAmount, targetDate: goal.targetDate, photoData: goal.photoData)
-            }
+            },
+            victories: VictoryBoard.summary(
+                spending: spendingUrges.map { (date: $0.date, amount: $0.amount, outcome: $0.outcome) },
+                urges: urges.map(\.value), month: now, calendar: calendar
+            ),
+            waitingUrges: spendingUrges
+                .filter { $0.outcome == .waiting }
+                .sorted { ($0.remindAt ?? $0.date) < ($1.remindAt ?? $1.date) }
+                .map { urge in
+                    let remindAt = urge.remindAt ?? urge.date
+                    return WaitingUrgeItem(id: urge.uuid, label: urge.label, amount: urge.amount, remindAt: remindAt, isDue: remindAt <= now)
+                }
         )
     }
 

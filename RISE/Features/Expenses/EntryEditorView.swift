@@ -8,6 +8,10 @@ struct EntryEditorView: View {
     let entry: LedgerEntry?
     var initialKind: EntryKind = .expense
     var initialCategory: BudgetCategory? = nil
+    var initialAmount: Int64? = nil
+    var initialTitle: String = ""
+    /// Appelé après un enregistrement réussi (ex. une envie de dépenser devenue dépense).
+    var onSaved: () -> Void = {}
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -216,6 +220,10 @@ struct EntryEditorView: View {
         } else {
             kind = initialKind
             category = initialCategory
+            title = initialTitle
+            if let initialAmount, initialAmount > 0 {
+                amountText = MoneyFormatter.inputString(initialAmount, currency: currency)
+            }
         }
     }
 
@@ -255,6 +263,7 @@ struct EntryEditorView: View {
             try modelContext.save()
             Haptics.success()
             notifyIfOverBudget()
+            onSaved()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

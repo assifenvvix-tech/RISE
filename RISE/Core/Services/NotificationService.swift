@@ -11,6 +11,8 @@ enum NotificationService {
         static let goalReminder = "rise.goal-reminder"
         static let recoveryPrefix = "rise.recovery."
         static let budgetPrefix = "rise.budget."
+        /// Relance de la règle des 24 heures (« rise.wait.<uuid> »).
+        static let waitPrefix = "rise.wait."
     }
 
     private static var center: UNUserNotificationCenter { .current() }
@@ -103,6 +105,23 @@ enum NotificationService {
     ]
 
     /// Prévient d'un budget de catégorie dépassé (une fois par catégorie et par mois).
+    /// Règle des 24 heures : RISE relance la personne à l'heure dite pour décider.
+    static func scheduleWaitReminder(id: UUID, label: String, amount: String, at date: Date) async {
+        _ = await requestAuthorization()
+        guard await isAuthorized() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Toujours envie ?"
+        content.body = "Hier, tu voulais : \(label) (\(amount)). Tu en as encore envie ? Décide avec RISE."
+        content.sound = .default
+        let interval = max(date.timeIntervalSinceNow, 5)
+        try? await center.add(UNNotificationRequest(identifier: Identifier.waitPrefix + id.uuidString, content: content,
+                                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
+    }
+
+    static func cancelWaitReminder(id: UUID) {
+        center.removePendingNotificationRequests(withIdentifiers: [Identifier.waitPrefix + id.uuidString])
+    }
+
     static func notifyBudgetExceeded(categoryName: String, categoryID: UUID, monthKey: String, overBy: String) {
         guard defaults.object(forKey: SettingsKey.budgetAlertsEnabled) as? Bool ?? true else { return }
         let id = Identifier.budgetPrefix + "\(categoryID.uuidString).\(monthKey)"

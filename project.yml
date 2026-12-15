@@ -29,6 +29,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: RISE
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
         INFOPLIST_KEY_NSFaceIDUsageDescription: "RISE utilise Face ID pour protéger l'accès à tes données financières."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "RISE utilise le micro quand tu lui parles de tes envies de dépenser. Le son reste sur ton iPhone."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "RISE transforme ta voix en texte, directement sur ton iPhone, pour comprendre ton envie de dépenser."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

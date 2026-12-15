@@ -162,7 +162,7 @@ struct EntryEditorView: View {
         let start = builder.recoveryStart(plan: plan, bets: bets, urges: builder.urges(urges, for: plan).map(\.value))
         return RecoveryStatsService().betImpact(
             amount: amount ?? 0, date: date, bets: bets, start: start,
-            weeklyLimit: plan?.mode == .reduce ? plan?.weeklyLimit : nil
+            weeklyLimit: plan.mode == .reduce ? plan.weeklyLimit : nil
         )
     }
 

@@ -96,6 +96,42 @@ final class RISEUITests: XCTestCase {
         require(button(containing: "Ouvrir mon commerce"), "Le rêve doit apparaître sur l'accueil")
     }
 
+    /// Premier lancement avec une habitude : après les 4 questions, « Continuer » mène au résumé,
+    /// puis la conversation reprend (prénom, ton, plan) jusqu'à l'accueil.
+    func testOnboardingWithHabitContinuesToPlan() {
+        launch(onboarded: false)
+        app.buttons["Voyager"].waitAndTap()
+        app.textFields["Coût du rêve"].firstMatch.waitAndTap()
+        for digit in "600000" { app.typeText(String(digit)); usleep(150_000) }
+        app.buttons["1 an"].waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Plus tard"].waitAndTap()
+        app.buttons["Je préfère ne pas le dire"].waitAndTap()
+        app.buttons["Non, je le ferai moi-même"].waitAndTap()
+        app.buttons["Oui, j'en ai une"].waitAndTap()
+
+        button(containing: "Paris sportifs").waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Plusieurs fois par semaine"].waitAndTap()
+        app.buttons["Plus de 5 ans"].waitAndTap()
+        require(app.staticTexts["Pour continuer, réponds à : le montant (question 3), ton objectif (question 4)."], "Il faut dire ce qui manque")
+        XCTAssertFalse(app.buttons["Continuer"].isEnabled, "« Continuer » doit être grisé tant qu'il manque une réponse")
+        // L'objectif avant le montant : le clavier pourrait ensuite masquer les pastilles.
+        app.buttons["Arrêter"].waitAndTap()
+        let field = app.textFields["Montant dépensé"].firstMatch
+        field.waitAndTap()
+        for digit in "25000" { app.typeText(String(digit)); usleep(150_000) }
+        XCTAssertTrue(app.buttons["Continuer"].isEnabled)
+        app.buttons["Continuer"].waitAndTap()
+        require(app.buttons["Commencer mon parcours"], "« Continuer » doit mener au résumé")
+        app.buttons["Commencer mon parcours"].waitAndTap()
+
+        app.buttons["Passer"].waitAndTap()
+        app.buttons["Doux et bienveillant"].waitAndTap()
+        app.buttons["C'est parti"].waitAndTap()
+        require(app.staticTexts["Reste à dépenser ce mois"], "L'accueil doit s'afficher")
+    }
+
     /// « J'ai envie de dépenser » : RISE comprend la phrase, on renonce, la victoire apparaît sur l'accueil.
     func testSpendingUrgeRenouncedBecomesVictory() {
         launch()

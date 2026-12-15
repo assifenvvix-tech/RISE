@@ -72,6 +72,7 @@ final class RISEUITests: XCTestCase {
         app.buttons["Continuer"].waitAndTap()
         button(containing: "Partir d'un exemple").waitAndTap()
         app.buttons["Continuer"].waitAndTap()
+        app.buttons["Aucune, continuer"].waitAndTap()
         // En mode test, la demande d'autorisation des notifications est ignorée.
         app.buttons["Terminer"].waitAndTap()
 
@@ -112,9 +113,34 @@ final class RISEUITests: XCTestCase {
         XCTAssertFalse(amountText("30", "000").exists, "La dépense abandonnée ne doit pas être enregistrée")
     }
 
+    /// Choisit une habitude et répond aux 4 questions depuis l'onglet Recovery.
+    private func setUpHabit(_ name: String, amount: String) {
+        tab("Recovery")
+        app.buttons["Choisir une habitude"].waitAndTap()
+        button(containing: name).waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Plusieurs fois par semaine"].waitAndTap()
+        app.buttons["1 à 3 ans"].waitAndTap()
+        // L'objectif avant le montant : le clavier pourrait ensuite masquer les pastilles. « par semaine » est le choix par défaut.
+        app.buttons["Arrêter"].waitAndTap()
+        let field = app.textFields["Montant dépensé"].firstMatch
+        field.waitAndTap()
+        for digit in amount { app.typeText(String(digit)); usleep(200_000) }
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Commencer mon parcours"].waitAndTap()
+    }
+
+    func testQuickQuestionnaireEstimatesPastSpending() {
+        launch()
+        setUpHabit("Alcool", amount: "10000")
+        // 10 000 par semaine = 43 334 par mois ; 1 à 3 ans retenus comme 24 mois = 1 040 016.
+        require(amountText("1", "040"), "Le montant déjà dépensé doit apparaître dans Recovery")
+        require(button(containing: "J'ai envie de boire"), "Le vocabulaire doit s'adapter à l'addiction")
+    }
+
     func testUrgeResistedIsCounted() {
         launch()
-        tab("Recovery")
+        setUpHabit("Paris sportifs", amount: "5000")
         button(containing: "J'ai envie de parier").waitAndTap()
         app.buttons["Je me sens prêt à continuer"].waitAndTap()
         app.buttons["Continuer"].waitAndTap()

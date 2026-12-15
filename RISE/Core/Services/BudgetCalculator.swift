@@ -35,6 +35,7 @@ struct MonthSummary: Equatable, Sendable {
     var provisionPayments: Int64 = 0
     var savingDeposits: Int64 = 0
     var savingWithdrawals: Int64 = 0
+    /// Dépenses liées aux addictions suivies (paris compris).
     var bettingSpending: Int64 = 0
     var plannedBudget: Int64 = 0
 
@@ -105,7 +106,7 @@ struct BudgetCalculator: Sendable {
             case .income: summary.income += entry.amount
             case .expense:
                 summary.currentSpending += entry.amount
-                if entry.categoryRole == .betting { summary.bettingSpending += entry.amount }
+                if entry.categoryRole?.isAddiction == true { summary.bettingSpending += entry.amount }
             case .provisionDeposit: summary.provisionDeposits += entry.amount
             case .provisionPayment: summary.provisionPayments += entry.amount
             case .savingDeposit: summary.savingDeposits += entry.amount

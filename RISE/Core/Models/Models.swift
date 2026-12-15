@@ -27,6 +27,9 @@ final class BudgetCategory {
     @Relationship(deleteRule: .nullify, inverse: \AlertRule.categories)
     var alertRules: [AlertRule]? = []
 
+    @Relationship(deleteRule: .nullify, inverse: \RecoveryPlan.category)
+    var recoveryPlans: [RecoveryPlan]? = []
+
     init(name: String, symbolName: String, color: CategoryColorToken, kind: CategoryKind = .expense, role: CategoryRole = .standard, sortOrder: Int = 0) {
         self.uuid = UUID()
         self.name = name
@@ -263,30 +266,80 @@ enum RecoveryMode: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Plan Recovery de l'utilisateur.
+/// Parcours Recovery pour une addiction (une fiche par addiction suivie).
 @Model
 final class RecoveryPlan {
     var uuid: UUID = UUID()
     var startDate: Date = Date.now
     var modeRaw: String = RecoveryMode.stop.rawValue
-    /// Limite de mises par semaine en mode « réduire » (0 = aucune).
+    /// Limite de dépense par semaine en mode « réduire » (0 = aucune).
     var weeklyLimit: Int64 = 0
-    /// Mise habituelle estimée : sert à proposer le montant « évité » lors d'une envie surmontée.
+    /// Montant habituel par fois : sert aux estimations et au montant « gardé » lors d'une envie surmontée.
     var usualBetAmount: Int64 = 0
     var personalGoals: String = ""
 
-    init(startDate: Date = .now, mode: RecoveryMode = .stop, weeklyLimit: Int64 = 0, usualBetAmount: Int64 = 0, personalGoals: String = "") {
+    /// Addiction suivie (les fiches créées avant cette version concernent les paris sportifs).
+    var addictionRaw: String = AddictionKind.sportsBetting.rawValue
+    /// Nom choisi pour « Autre ».
+    var customName: String = ""
+    /// Réponses du questionnaire rapide : fréquence, ancienneté, montant dépensé par jour ou par semaine.
+    var frequencyRaw: String = ""
+    var spendingAmount: Int64 = 0
+    var spendingPeriodRaw: String = ""
+    var durationRaw: String = ""
+    /// Total estimé déjà dépensé avant de commencer, corrigeable par l'utilisateur.
+    var estimatedPastSpending: Int64 = 0
+
+    /// Catégorie de dépenses qui porte les consommations de cette addiction.
+    var category: BudgetCategory?
+
+    @Relationship(deleteRule: .cascade, inverse: \UrgeLog.plan)
+    var urges: [UrgeLog]? = []
+
+    init(startDate: Date = .now, mode: RecoveryMode = .stop, weeklyLimit: Int64 = 0, usualBetAmount: Int64 = 0, personalGoals: String = "", addiction: AddictionKind = .sportsBetting) {
         self.uuid = UUID()
         self.startDate = startDate
         self.modeRaw = mode.rawValue
         self.weeklyLimit = weeklyLimit
         self.usualBetAmount = usualBetAmount
         self.personalGoals = personalGoals
+        self.addictionRaw = addiction.rawValue
     }
 
     var mode: RecoveryMode {
         get { RecoveryMode(rawValue: modeRaw) ?? .stop }
         set { modeRaw = newValue.rawValue }
+    }
+
+    var addiction: AddictionKind {
+        get { AddictionKind(rawValue: addictionRaw) ?? .other }
+        set { addictionRaw = newValue.rawValue }
+    }
+
+    var frequency: UsageFrequency? {
+        get { UsageFrequency(rawValue: frequencyRaw) }
+        set { frequencyRaw = newValue?.rawValue ?? "" }
+    }
+
+    var spendingPeriod: SpendingPeriod? {
+        get { SpendingPeriod(rawValue: spendingPeriodRaw) }
+        set { spendingPeriodRaw = newValue?.rawValue ?? "" }
+    }
+
+    /// Coût mensuel estimé de l'habitude (0 si le questionnaire n'a pas été rempli).
+    var monthlyCost: Int64 {
+        guard let spendingPeriod else { return 0 }
+        return AddictionEstimator.monthlyCost(amount: spendingAmount, period: spendingPeriod)
+    }
+
+    var duration: UsageDuration? {
+        get { UsageDuration(rawValue: durationRaw) }
+        set { durationRaw = newValue?.rawValue ?? "" }
+    }
+
+    /// Nom affiché : le nom libre pour « Autre », sinon le nom de l'addiction.
+    var displayName: String {
+        addiction == .other && !customName.isEmpty ? customName : addiction.label
     }
 }
 
@@ -344,6 +397,8 @@ final class UrgeLog {
     /// Montant que l'utilisateur estime avoir gardé en ne pariant pas.
     var avoidedAmount: Int64 = 0
     var note: String = ""
+    /// Addiction concernée (nil pour les envies notées avant le suivi multi-addictions).
+    var plan: RecoveryPlan?
 
     init(date: Date = .now, intensity: Int, mood: Mood, trigger: String = "", pauseCompleted: Bool, alternative: String = "", outcome: UrgeOutcome, avoidedAmount: Int64, note: String = "") {
         self.uuid = UUID()

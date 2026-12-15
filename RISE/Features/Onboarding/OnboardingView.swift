@@ -11,7 +11,7 @@ struct OnboardingView: View {
     @AppStorage(SettingsKey.biometricLockEnabled) private var lockEnabled = false
     @AppStorage(SettingsKey.onboardingCompleted) private var onboardingCompleted = false
 
-    enum Step: Int, CaseIterable { case welcome, profile, budget, protection }
+    enum Step: Int, CaseIterable { case welcome, profile, budget, habits, protection }
     enum BudgetChoice { case example, blank }
 
     @State private var step: Step = .welcome
@@ -23,6 +23,15 @@ struct OnboardingView: View {
     private var currency: Currency { Currency.with(code: currencyCode) }
 
     var body: some View {
+        if step == .habits {
+            AddictionSetupView(isOnboarding: true) { step = .protection }
+                .transition(.opacity)
+        } else {
+            mainFlow
+        }
+    }
+
+    private var mainFlow: some View {
         VStack(spacing: 0) {
             if step != .welcome {
                 ProgressView(value: Double(step.rawValue), total: Double(Step.allCases.count - 1))
@@ -37,6 +46,7 @@ struct OnboardingView: View {
                     case .profile: profile
                     case .budget: budget
                     case .protection: protection
+                    case .habits: EmptyView()
                     }
                 }
                 .padding(RiseSpacing.l)
@@ -63,7 +73,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: RiseSpacing.m) {
                 bullet("chart.pie.fill", RiseColor.accent, "Suis tes dépenses et ton budget du mois, simplement.")
                 bullet("shield.lefthalf.filled", RiseColor.gold, "Mets de côté pour le loyer et les grosses échéances.")
-                bullet("leaf.fill", RiseColor.recovery, "Réduis ou arrête les paris sportifs, à ton rythme.")
+                bullet("leaf.fill", RiseColor.recovery, "Réduis ou arrête une habitude qui te coûte (paris, alcool, tabac…), à ton rythme.")
                 bullet("lock.iphone", RiseColor.inkSecondary, "Tout reste sur ton iPhone. Aucun compte, aucun serveur.")
             }
             .padding(.top, RiseSpacing.m)

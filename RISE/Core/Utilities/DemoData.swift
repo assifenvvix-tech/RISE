@@ -43,6 +43,8 @@ enum DemoData {
     // MARK: Recovery
 
     static let recovery = RecoverySnapshot(
+        monthlyCost: 60_000,
+        pastSpending: 1_440_000,
         summary: RecoverySummary(daysWithoutBet: 12, urgesOvercome: 7, avoidedAmount: 85_000, betSpendingThisMonth: 5_000, betSpendingLastMonth: 60_000),
         longestStreak: 12,
         urgesTotal: 8,
@@ -55,6 +57,16 @@ enum DemoData {
             RecoveryEvent(id: UUID(), date: daysAgo(12, hour: 23), kind: .bet, title: "Reprise du parcours", detail: "Une mise de 5 000 FCFA. Le compteur repart, tes progrès restent."),
         ]
     )
+
+    static var coachTips: [CoachTip] {
+        CoachService().tips(for: CoachContext(
+            addiction: .sportsBetting, name: "Paris sportifs", mode: .stop, frequency: .severalPerWeek,
+            monthlyCost: 60_000, pastSpending: 1_440_000, daysWithout: 12, longestStreak: 12, nextMilestone: 14,
+            urgesTotal: 8, urgesOvercome: 7, avoidedAmount: 85_000, weeklyLimit: nil, spentThisWeek: 0,
+            riskiestSlot: VulnerabilitySlot(weekday: 6, dayPart: .evening, count: 4), frequentMood: .bored,
+            goalName: "Voyage", goalRemaining: 480_000
+        ), currency: .xof)
+    }
 
     // MARK: Objectifs
 

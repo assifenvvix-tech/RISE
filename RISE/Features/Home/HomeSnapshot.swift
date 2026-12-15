@@ -65,6 +65,9 @@ struct RecoverySummary: Equatable {
     var avoidedAmount: Int64
     var betSpendingThisMonth: Int64
     var betSpendingLastMonth: Int64
+    /// Addiction concernée et son nom affiché.
+    var addiction: AddictionKind = .sportsBetting
+    var name: String = AddictionKind.sportsBetting.label
 
     /// Paliers célébrés dans le parcours, en jours.
     static let milestones = [1, 3, 7, 14, 30, 60, 90, 180, 365]

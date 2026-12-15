@@ -45,7 +45,7 @@ private struct HomeScreen: View {
     @Query private var provisions: [Provision]
     @Query private var goals: [SavingsGoal]
     @Query private var urges: [UrgeLog]
-    @Query private var plans: [RecoveryPlan]
+    @Query(sort: \RecoveryPlan.startDate) private var plans: [RecoveryPlan]
 
     @State private var isAddingEntry = false
 

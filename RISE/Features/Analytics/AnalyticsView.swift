@@ -81,7 +81,7 @@ struct AnalyticsView: View {
             SavingsEvolutionChart(points: snapshot.savings)
         }
         if !snapshot.betting.isEmpty {
-            ChartCard(title: "Paris sportifs", subtitle: bettingText) {
+            ChartCard(title: "Addictions suivies", subtitle: bettingText) {
                 BettingTrendChart(points: snapshot.betting)
             }
         }
@@ -110,7 +110,7 @@ struct AnalyticsView: View {
         let earlier = snapshot.betting.prefix(3).reduce(0) { $0 + $1.value }
         guard earlier > 0 else { return nil }
         let change = Int((Double(recent - earlier) / Double(earlier) * 100).rounded())
-        return change < 0 ? "Mises en baisse de \(-change) % sur les 3 derniers mois" : "Mises en hausse de \(change) % : un nouveau départ reste possible"
+        return change < 0 ? "Dépenses liées aux addictions en baisse de \(-change) % sur les 3 derniers mois" : "Dépenses liées aux addictions en hausse de \(change) % : un nouveau départ reste possible"
     }
 }
 

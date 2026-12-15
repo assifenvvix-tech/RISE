@@ -19,6 +19,7 @@ struct RootView: View {
                         do {
                             try SeedDataService.seedCategoriesIfNeeded(in: modelContext)
                             try ProvisionActions.applyAutomaticDeposits(in: modelContext)
+                            try RecoveryActions.normalize(in: modelContext)
                         } catch {
                             assertionFailure("Seed failed: \(error)")
                         }

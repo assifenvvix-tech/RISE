@@ -46,6 +46,8 @@ enum CurrencyChangeService {
         for plan in try context.fetch(FetchDescriptor<RecoveryPlan>()) {
             plan.weeklyLimit = r(plan.weeklyLimit)
             plan.usualBetAmount = r(plan.usualBetAmount)
+            plan.spendingAmount = r(plan.spendingAmount)
+            plan.estimatedPastSpending = r(plan.estimatedPastSpending)
         }
         for urge in try context.fetch(FetchDescriptor<UrgeLog>()) { urge.avoidedAmount = r(urge.avoidedAmount) }
         let income = Int64(defaults.integer(forKey: SettingsKey.plannedMonthlyIncome))

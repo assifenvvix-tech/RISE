@@ -8,10 +8,25 @@ extension SnapshotBuilder {
         return (bets.map(\.date) + urges.map(\.date)).min()
     }
 
-    func bets(from entries: [LedgerEntry]) -> [BetValue] {
+    /// Dépenses d'une addiction (« mises » pour les paris) : celles de la catégorie de la fiche.
+    /// Sans fiche, ce sont les dépenses de la catégorie « Paris sportifs » d'origine.
+    func bets(from entries: [LedgerEntry], plan: RecoveryPlan? = nil) -> [BetValue] {
         entries
-            .filter { $0.kind == .expense && $0.category?.role == .betting }
+            .filter { entry in
+                guard entry.kind == .expense, let category = entry.category else { return false }
+                if let planCategory = plan?.category { return category.uuid == planCategory.uuid }
+                return category.role == .betting
+            }
             .map { BetValue(date: $0.date, amount: $0.amount) }
+    }
+
+    /// Envies d'une fiche. Les envies sans fiche (anciennes données) vont aux paris sportifs.
+    func urges(_ urges: [UrgeLog], for plan: RecoveryPlan?) -> [UrgeLog] {
+        guard let plan else { return urges }
+        return urges.filter { urge in
+            if let owner = urge.plan { return owner.uuid == plan.uuid }
+            return plan.addiction == .sportsBetting
+        }
     }
 
     func goalSaved(_ goal: SavingsGoal) -> Int64 {
@@ -61,11 +76,13 @@ extension SnapshotBuilder {
         let month = calculator.monthSummary(month: now, entries: values, lines: budgetLines.compactMap(\.value), provisions: activeProvisions.map(\.value))
         let goalsInitial = goals.reduce(0) { $0 + $1.initialAmount }
 
-        let betValues = bets(from: entries)
-        let urgeValues = urges.map(\.value)
+        let betValues = bets(from: entries, plan: plan)
+        let urgeValues = self.urges(urges, for: plan).map(\.value)
         var recovery: RecoverySummary?
         if let start = recoveryStart(plan: plan, bets: betValues, urges: urgeValues) {
             recovery = RecoveryStatsService(calendar: calendar).summary(bets: betValues, urges: urgeValues, start: start, now: now)
+            recovery?.addiction = plan?.addiction ?? .sportsBetting
+            recovery?.name = plan?.displayName ?? AddictionKind.sportsBetting.label
         }
 
         return HomeSnapshot(

@@ -18,6 +18,12 @@ struct RecoveryEvent: Identifiable, Equatable {
 
 /// Tout ce qu'affiche l'onglet Recovery.
 struct RecoverySnapshot: Equatable {
+    var addiction: AddictionKind = .sportsBetting
+    var name: String = AddictionKind.sportsBetting.label
+    /// Coût mensuel estimé par le questionnaire (0 s'il n'a pas été rempli).
+    var monthlyCost: Int64 = 0
+    /// Total estimé déjà dépensé avant de commencer.
+    var pastSpending: Int64 = 0
     var summary: RecoverySummary
     var longestStreak: Int
     var urgesTotal: Int

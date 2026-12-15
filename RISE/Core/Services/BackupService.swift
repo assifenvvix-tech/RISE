@@ -43,11 +43,15 @@ struct RiseBackup: Codable, Equatable {
 
     struct Plan: Codable, Equatable {
         var uuid: UUID, startDate: Date, modeRaw: String, weeklyLimit: Int64, usualBetAmount: Int64, personalGoals: String
+        // Ajouts du suivi multi-addictions (absents des sauvegardes plus anciennes).
+        var addictionRaw: String?, customName: String?, frequencyRaw: String?, spendingAmount: Int64?
+        var spendingPeriodRaw: String?, durationRaw: String?, estimatedPastSpending: Int64?, categoryID: UUID?
     }
 
     struct Urge: Codable, Equatable {
         var uuid: UUID, date: Date, intensity: Int, moodRaw: String, trigger: String, pauseCompleted: Bool
         var alternative: String, outcomeRaw: String, avoidedAmount: Int64, note: String
+        var planID: UUID?
     }
 
     var version: Int
@@ -78,7 +82,7 @@ extension RiseBackup {
         amounts += goals.flatMap { [$0.targetAmount, $0.initialAmount] }
         amounts += alertRules.map(\.amount)
         amounts += alertDecisions.flatMap { [$0.amount, $0.thresholdAmount] }
-        amounts += recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount] }
+        amounts += recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount, $0.spendingAmount ?? 0, $0.estimatedPastSpending ?? 0] }
         amounts += urges.map(\.avoidedAmount)
         guard amounts.allSatisfy({ (0...Self.maxAmount).contains($0) }) else { return false }
         guard entries.allSatisfy({ EntryKind(rawValue: $0.kindRaw) != nil }) else { return false }
@@ -162,10 +166,12 @@ enum BackupService {
                 .init(uuid: $0.uuid, date: $0.date, amount: $0.amount, categoryName: $0.categoryName, thresholdAmount: $0.thresholdAmount, decisionRaw: $0.decisionRaw)
             },
             recoveryPlans: try context.fetch(FetchDescriptor<RecoveryPlan>()).map {
-                .init(uuid: $0.uuid, startDate: $0.startDate, modeRaw: $0.modeRaw, weeklyLimit: $0.weeklyLimit, usualBetAmount: $0.usualBetAmount, personalGoals: $0.personalGoals)
+                .init(uuid: $0.uuid, startDate: $0.startDate, modeRaw: $0.modeRaw, weeklyLimit: $0.weeklyLimit, usualBetAmount: $0.usualBetAmount, personalGoals: $0.personalGoals,
+                      addictionRaw: $0.addictionRaw, customName: $0.customName, frequencyRaw: $0.frequencyRaw, spendingAmount: $0.spendingAmount,
+                      spendingPeriodRaw: $0.spendingPeriodRaw, durationRaw: $0.durationRaw, estimatedPastSpending: $0.estimatedPastSpending, categoryID: $0.category?.uuid)
             },
             urges: try context.fetch(FetchDescriptor<UrgeLog>()).map {
-                .init(uuid: $0.uuid, date: $0.date, intensity: $0.intensity, moodRaw: $0.moodRaw, trigger: $0.trigger, pauseCompleted: $0.pauseCompleted, alternative: $0.alternative, outcomeRaw: $0.outcomeRaw, avoidedAmount: $0.avoidedAmount, note: $0.note)
+                .init(uuid: $0.uuid, date: $0.date, intensity: $0.intensity, moodRaw: $0.moodRaw, trigger: $0.trigger, pauseCompleted: $0.pauseCompleted, alternative: $0.alternative, outcomeRaw: $0.outcomeRaw, avoidedAmount: $0.avoidedAmount, note: $0.note, planID: $0.plan?.uuid)
             }
         )
     }
@@ -272,15 +278,26 @@ enum BackupService {
             decision.uuid = item.uuid
             context.insert(decision)
         }
+        var plans: [UUID: RecoveryPlan] = [:]
         for item in backup.recoveryPlans {
             let plan = RecoveryPlan(startDate: item.startDate, mode: RecoveryMode(rawValue: item.modeRaw) ?? .stop, weeklyLimit: item.weeklyLimit, usualBetAmount: item.usualBetAmount, personalGoals: item.personalGoals)
             plan.uuid = item.uuid
+            if let raw = item.addictionRaw { plan.addictionRaw = raw }
+            plan.customName = item.customName ?? ""
+            plan.frequencyRaw = item.frequencyRaw ?? ""
+            plan.spendingAmount = item.spendingAmount ?? 0
+            plan.spendingPeriodRaw = item.spendingPeriodRaw ?? ""
+            plan.durationRaw = item.durationRaw ?? ""
+            plan.estimatedPastSpending = item.estimatedPastSpending ?? 0
+            plan.category = item.categoryID.flatMap { categories[$0] }
             context.insert(plan)
+            plans[item.uuid] = plan
         }
         for item in backup.urges {
             let urge = UrgeLog(date: item.date, intensity: item.intensity, mood: Mood(rawValue: item.moodRaw) ?? .calm, trigger: item.trigger, pauseCompleted: item.pauseCompleted, alternative: item.alternative, outcome: UrgeOutcome(rawValue: item.outcomeRaw) ?? .resisted, avoidedAmount: item.avoidedAmount, note: item.note)
             urge.uuid = item.uuid
             context.insert(urge)
+            urge.plan = item.planID.flatMap { plans[$0] }
         }
         try context.save()
         importSettings(backup.settings, into: defaults)

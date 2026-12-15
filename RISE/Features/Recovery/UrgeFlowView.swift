@@ -1,11 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// Parcours « J'ai envie de parier » : pause, état d'esprit, activité alternative, issue.
+/// Parcours « J'ai envie de… » : pause, état d'esprit, activité alternative, issue.
 /// Une envie s'enregistre sans jugement, qu'elle soit surmontée ou non.
 struct UrgeFlowView: View {
-    let plan: RecoveryPlan?
-    let bettingCategory: BudgetCategory?
+    let plan: RecoveryPlan
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -54,7 +53,7 @@ struct UrgeFlowView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(RiseColor.background)
-            .navigationTitle(step == .done ? "" : "Envie de parier")
+            .navigationTitle(step == .done ? "" : plan.addiction.urgeTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -135,7 +134,7 @@ struct UrgeFlowView: View {
 
             if let goal = goals.filter({ !$0.isArchived }).first {
                 RiseCard {
-                    Label("Pense à ton objectif « \(goal.name) » : chaque mise évitée t'en rapproche.", systemImage: goal.symbolName)
+                    Label("Pense à ton objectif « \(goal.name) » : chaque envie surmontée t'en rapproche.", systemImage: goal.symbolName)
                         .font(.footnote)
                         .foregroundStyle(RiseColor.inkSecondary)
                 }
@@ -150,14 +149,14 @@ struct UrgeFlowView: View {
         VStack(alignment: .leading, spacing: RiseSpacing.m) {
             stepTitle("Où en est l'envie ?", subtitle: "Réponds honnêtement : il n'y a pas de mauvaise réponse.")
 
-            choice(.resisted, title: "L'envie est passée, je ne parie pas", systemImage: "hand.raised.fill")
+            choice(.resisted, title: "L'envie est passée, je tiens bon", systemImage: "hand.raised.fill")
             if outcome == .resisted {
                 amountRow(title: "Somme que je garde (estimation)", text: $avoidedText)
             }
-            choice(.bet, title: "J'ai parié", systemImage: "arrow.uturn.backward")
+            choice(.bet, title: plan.addiction.gaveInLabel, systemImage: "arrow.uturn.backward")
             if outcome == .bet {
-                amountRow(title: "Montant misé", text: $betText)
-                Text("Ce n'est pas un échec. Noter ta mise t'aide à mieux comprendre tes habitudes, et le parcours continue.")
+                amountRow(title: plan.addiction.spendingNoun == "Mises" ? "Montant misé" : "Montant dépensé", text: $betText)
+                Text("Ce n'est pas un échec. Noter cette dépense t'aide à mieux comprendre tes habitudes, et le parcours continue.")
                     .font(.footnote)
                     .foregroundStyle(RiseColor.inkSecondary)
             }
@@ -167,7 +166,8 @@ struct UrgeFlowView: View {
                 .disabled(outcome == nil)
         }
         .onAppear {
-            if avoidedText.isEmpty, let usual = plan?.usualBetAmount, usual > 0 {
+            if avoidedText.isEmpty, plan.usualBetAmount > 0 {
+                let usual = plan.usualBetAmount
                 avoidedText = MoneyFormatter.inputString(usual, currency: currency)
             }
         }
@@ -184,7 +184,7 @@ struct UrgeFlowView: View {
                 .foregroundStyle(RiseColor.ink)
             Text(outcome == .resisted
                  ? "Chaque envie surmontée renforce ta capacité à dire non. Ton argent reste à toi."
-                 : "Une mise n'efface pas tes progrès. Demain est un nouveau départ, et RISE reste à tes côtés.")
+                 : "Un écart n'efface pas tes progrès. Demain est un nouveau départ, et RISE reste à tes côtés.")
                 .font(.body)
                 .foregroundStyle(RiseColor.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -252,11 +252,9 @@ struct UrgeFlowView: View {
             pauseCompleted: pauseCompleted, alternative: alternative ?? "", outcome: outcome, avoidedAmount: avoided
         )
         modelContext.insert(urge)
+        urge.plan = plan
         if outcome == .bet, let amount = MoneyFormatter.parse(betText, currency: currency), amount > 0 {
-            modelContext.insert(LedgerEntry(amount: amount, kind: .expense, title: "Pari", note: trigger, category: bettingCategory))
-        }
-        if plan == nil {
-            modelContext.insert(RecoveryPlan(startDate: .now, mode: .stop))
+            modelContext.insert(LedgerEntry(amount: amount, kind: .expense, title: plan.displayName, note: trigger, category: plan.category))
         }
         try? modelContext.save()
         Haptics.success()

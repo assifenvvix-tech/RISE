@@ -199,7 +199,7 @@ struct BettingTrendChart: View {
 
     var body: some View {
         Chart(points) { point in
-            BarMark(x: .value("Mois", point.month, unit: .month), y: .value("Mises", major(point.value, currency)))
+            BarMark(x: .value("Mois", point.month, unit: .month), y: .value("Dépenses", major(point.value, currency)))
                 .foregroundStyle(RiseColor.recovery)
                 .cornerRadius(3)
         }

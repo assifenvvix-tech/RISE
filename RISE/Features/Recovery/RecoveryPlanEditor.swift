@@ -14,6 +14,8 @@ struct RecoveryPlanEditor: View {
     @State private var weeklyLimitText = ""
     @State private var usualBetText = ""
     @State private var personalGoals = ""
+    @State private var pastSpendingText = ""
+    @State private var isConfirmingStop = false
     @State private var didLoad = false
 
     var body: some View {
@@ -36,17 +38,45 @@ struct RecoveryPlanEditor: View {
                     if mode == .reduce {
                         amountRow("Limite par semaine", text: $weeklyLimitText)
                     }
-                    amountRow("Ma mise habituelle", text: $usualBetText)
+                    amountRow("Montant habituel par fois", text: $usualBetText)
                 } footer: {
-                    Text("La mise habituelle sert à estimer l'argent gardé quand tu surmontes une envie.")
+                    Text("Le montant habituel sert à estimer l'argent gardé quand tu surmontes une envie.")
                 }
 
                 Section("Mes raisons et objectifs personnels") {
                     TextField("Ex. offrir des vacances à ma famille, ne plus stresser en fin de mois", text: $personalGoals, axis: .vertical)
                         .lineLimit(3...6)
                 }
+
+                if let plan {
+                    Section {
+                        amountRow("Déjà dépensé avant RISE", text: $pastSpendingText)
+                        if plan.monthlyCost > 0 {
+                            LabeledContent("Coût estimé par mois", value: MoneyFormatter.string(plan.monthlyCost, currency: currency))
+                        }
+                    } header: {
+                        Text("Mon point de départ")
+                    } footer: {
+                        Text("Estimation du questionnaire. Corrige-la si tu connais un montant plus juste.")
+                    }
+
+                    Section {
+                        Button("Ne plus suivre cette habitude", role: .destructive) { isConfirmingStop = true }
+                    } footer: {
+                        Text("Les dépenses déjà notées restent dans ton budget.")
+                    }
+                }
             }
-            .navigationTitle("Mon plan")
+            .confirmationDialog("Ne plus suivre cette habitude ?", isPresented: $isConfirmingStop, titleVisibility: .visible) {
+                Button("Ne plus suivre", role: .destructive) {
+                    if let plan { modelContext.delete(plan) }
+                    try? modelContext.save()
+                    dismiss()
+                }
+            } message: {
+                Text("Le compteur, les envies notées et les conseils de cette habitude seront supprimés.")
+            }
+            .navigationTitle(plan?.displayName ?? "Mon plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
@@ -80,6 +110,7 @@ struct RecoveryPlanEditor: View {
         weeklyLimitText = MoneyFormatter.inputString(plan.weeklyLimit, currency: currency)
         usualBetText = MoneyFormatter.inputString(plan.usualBetAmount, currency: currency)
         personalGoals = plan.personalGoals
+        pastSpendingText = MoneyFormatter.inputString(plan.estimatedPastSpending, currency: currency)
     }
 
     private func save() {
@@ -89,6 +120,7 @@ struct RecoveryPlanEditor: View {
         target.weeklyLimit = mode == .reduce ? (MoneyFormatter.parse(weeklyLimitText, currency: currency) ?? 0) : 0
         target.usualBetAmount = MoneyFormatter.parse(usualBetText, currency: currency) ?? 0
         target.personalGoals = personalGoals.trimmingCharacters(in: .whitespacesAndNewlines)
+        if plan != nil { target.estimatedPastSpending = MoneyFormatter.parse(pastSpendingText, currency: currency) ?? 0 }
         if plan == nil { modelContext.insert(target) }
         try? modelContext.save()
         Haptics.success()

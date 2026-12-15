@@ -1,8 +1,11 @@
 import Foundation
 import SwiftData
 
-/// Version 1 du schéma de données. Toute évolution future ajoutera une version
-/// et une étape de migration, sans perte des données existantes.
+/// Schéma de données de RISE.
+/// Les évolutions faites jusqu'ici sont uniquement des ajouts (nouveaux champs avec valeur par défaut,
+/// nouvelles relations optionnelles) : SwiftData les applique automatiquement à une base existante
+/// (migration légère), sans perte de données. Une évolution non additive nécessitera une nouvelle
+/// version figée du schéma et une étape de migration explicite.
 enum RISESchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
 
@@ -27,16 +30,17 @@ enum ModelContainerFactory {
         if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         }
-        let schema = Schema(versionedSchema: RISESchemaV1.self)
+        let schema = Schema(RISESchemaV1.models)
         let configuration = ModelConfiguration("RISE", schema: schema, isStoredInMemoryOnly: false, allowsSave: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: schema, migrationPlan: RISEMigrationPlan.self, configurations: [configuration])
+        // Migration légère automatique (ajouts uniquement), voir RISESchemaV1.
+        let container = try ModelContainer(for: schema, configurations: [configuration])
         applyFileProtection(to: configuration.url)
         return container
     }
 
     /// Conteneur en mémoire pour les aperçus et les tests.
     static func makeInMemory() throws -> ModelContainer {
-        let schema = Schema(versionedSchema: RISESchemaV1.self)
+        let schema = Schema(RISESchemaV1.models)
         let configuration = ModelConfiguration("RISE-memory", schema: schema, isStoredInMemoryOnly: true, allowsSave: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: [configuration])
     }

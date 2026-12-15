@@ -40,8 +40,14 @@ enum EntryKind: String, CaseIterable, Codable, Sendable {
 /// même si l'utilisateur renomme la catégorie.
 enum CategoryRole: String, CaseIterable, Codable, Sendable {
     case standard
+    /// Paris sportifs (catégorie d'origine de Recovery).
     case betting
     case savings
+    /// Dépenses liées à une autre addiction suivie par Recovery.
+    case addiction
+
+    /// Vrai si les dépenses de la catégorie relèvent d'une addiction suivie.
+    var isAddiction: Bool { self == .betting || self == .addiction }
 }
 
 /// Catégorie de dépenses ou de revenus.

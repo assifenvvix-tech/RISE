@@ -10,9 +10,10 @@ struct RecoveryIndicatorCard: View {
         guard summary.betSpendingLastMonth > 0 else { return nil }
         let change = Double(summary.betSpendingThisMonth - summary.betSpendingLastMonth) / Double(summary.betSpendingLastMonth)
         let percent = Int((change * 100).rounded())
-        if percent < 0 { return "Mises en baisse de \(-percent) % par rapport au mois dernier" }
-        if percent == 0 { return "Mises stables par rapport au mois dernier" }
-        return "Mises en hausse de \(percent) % : chaque jour est une nouvelle chance"
+        let noun = summary.addiction.spendingNoun
+        if percent < 0 { return "\(noun) en baisse de \(-percent) % par rapport au mois dernier" }
+        if percent == 0 { return "\(noun) stables par rapport au mois dernier" }
+        return "\(noun) en hausse de \(percent) % : chaque jour est une nouvelle chance"
     }
 
     var body: some View {
@@ -32,7 +33,7 @@ struct RecoveryIndicatorCard: View {
                     .frame(width: 78, height: 78)
 
                     VStack(alignment: .leading, spacing: RiseSpacing.xxs) {
-                        Text("Sans pari")
+                        Text(summary.addiction.withoutLabel)
                             .font(.riseCardTitle)
                             .foregroundStyle(RiseColor.ink)
                         Text("Prochain palier : \(summary.nextMilestone) jours")

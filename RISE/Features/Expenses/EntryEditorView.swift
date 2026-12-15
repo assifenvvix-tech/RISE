@@ -82,7 +82,7 @@ struct EntryEditorView: View {
 
                 if let impact = betImpact {
                     Section {
-                        BetImpactNotice(impact: impact)
+                        BetImpactNotice(impact: impact, addiction: impactAddiction)
                     } header: {
                         Text("Recovery")
                     }
@@ -147,13 +147,19 @@ struct EntryEditorView: View {
         }
     }
 
+    private var impactAddiction: AddictionKind {
+        guard let category else { return .sportsBetting }
+        return plans.first { $0.category?.uuid == category.uuid }?.addiction ?? .sportsBetting
+    }
+
     /// Effet de ce pari sur le parcours Recovery (nouvelle mise de la catégorie Paris uniquement).
     private var betImpact: BetImpact? {
-        guard entry == nil, kind == .expense, category?.role == .betting else { return nil }
+        guard entry == nil, kind == .expense, let category, category.role.isAddiction else { return nil }
         let builder = SnapshotBuilder()
-        let bets = builder.bets(from: expenseEntries)
-        let plan = plans.first
-        let start = builder.recoveryStart(plan: plan, bets: bets, urges: urges.map(\.value))
+        let plan = plans.first { $0.category?.uuid == category.uuid } ?? (category.role == .betting ? plans.first { $0.addiction == .sportsBetting } : nil)
+        guard let plan else { return nil }
+        let bets = builder.bets(from: expenseEntries, plan: plan)
+        let start = builder.recoveryStart(plan: plan, bets: bets, urges: builder.urges(urges, for: plan).map(\.value))
         return RecoveryStatsService().betImpact(
             amount: amount ?? 0, date: date, bets: bets, start: start,
             weeklyLimit: plan?.mode == .reduce ? plan?.weeklyLimit : nil
@@ -255,18 +261,19 @@ struct EntryEditorView: View {
 /// Message bienveillant sur l'effet d'un pari : série remise à zéro, limite de la semaine.
 struct BetImpactNotice: View {
     let impact: BetImpact
+    var addiction: AddictionKind = .sportsBetting
     @Environment(\.riseCurrency) private var currency
 
     var body: some View {
         VStack(alignment: .leading, spacing: RiseSpacing.xs) {
             if impact.resetsStreak {
-                Label("Ce pari remet ton compteur de \(impact.streakBefore) jour\(impact.streakBefore > 1 ? "s" : "") sans pari à zéro. Ta plus longue série et tes envies surmontées restent acquises.", systemImage: "arrow.counterclockwise")
+                Label("Cette dépense remet ton compteur de \(impact.streakBefore) jour\(impact.streakBefore > 1 ? "s" : "") « \(addiction.withoutLabel.lowercased()) » à zéro. Ta plus longue série et tes envies surmontées restent acquises.", systemImage: "arrow.counterclockwise")
             }
             if let limit = impact.weeklyLimit {
                 Label("Cette semaine : \(MoneyFormatter.string(impact.weekSpentAfter, currency: currency)) sur ta limite de \(MoneyFormatter.string(limit, currency: currency)).", systemImage: "gauge.with.dots.needle.50percent")
                     .foregroundStyle(impact.exceedsLimit ? RiseColor.critical : RiseColor.ink)
             }
-            Text("Noter honnêtement chaque mise fait partie du chemin.")
+            Text("Noter honnêtement chaque écart fait partie du chemin.")
                 .foregroundStyle(RiseColor.inkSecondary)
         }
         .font(.footnote)

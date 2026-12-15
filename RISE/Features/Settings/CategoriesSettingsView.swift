@@ -43,7 +43,7 @@ struct CategoriesSettingsView: View {
                         CategoryIcon(systemImage: category.symbolName, tint: category.color.color, size: 30)
                         Text(category.name).foregroundStyle(RiseColor.ink)
                         Spacer()
-                        if category.role == .betting { Text("Recovery").font(.caption).foregroundStyle(RiseColor.recovery) }
+                        if category.role.isAddiction { Text("Recovery").font(.caption).foregroundStyle(RiseColor.recovery) }
                         if category.role == .savings { Text("Épargne").font(.caption).foregroundStyle(RiseColor.inkSecondary) }
                     }
                 }
@@ -129,7 +129,7 @@ struct CategoryEditorView: View {
                         }
                     } footer: {
                         if category.role != .standard {
-                            Text("Cette catégorie est utilisée par \(category.role == .betting ? "le parcours Recovery" : "l'épargne") : tu peux la renommer, mais pas la supprimer.")
+                            Text("Cette catégorie est utilisée par \(category.role.isAddiction ? "le parcours Recovery" : "l'épargne") : tu peux la renommer, mais pas la supprimer.")
                         } else if isUsed {
                             Text("Une catégorie déjà utilisée est archivée plutôt que supprimée, pour garder ton historique juste.")
                         }

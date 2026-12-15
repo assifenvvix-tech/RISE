@@ -246,16 +246,27 @@ struct RoutingTests {
         #expect(AppRoute(notificationIdentifier: "autre") == nil)
     }
 
-    @Test("Ouvrir les budgets depuis l'accueil : onglet Dépenses et action en attente consommée une seule fois")
+    @Test("Ouvrir les budgets depuis l'accueil : onglet Argent et action en attente consommée une seule fois")
     func routerConsumesOnce() {
         let router = AppRouter()
         router.open(.budgets)
-        #expect(router.selectedTab == .expenses)
+        #expect(router.selectedTab == .money)
         #expect(router.consume(.addEntry) == false)
         #expect(router.consume(.budgets))
         #expect(router.consume(.budgets) == false)
         router.open(.goals)
-        #expect(router.selectedTab == .goals)
+        #expect(router.selectedTab == .money)
+        #expect(router.pending == .goals)
+        router.open(.recovery)
+        #expect(router.selectedTab == .recovery)
         #expect(router.pending == nil)
+    }
+
+    @Test("Trois onglets seulement : Accueil, Argent, Recovery")
+    func threeTabs() {
+        #expect(AppTab.allCases.map(\.title) == ["Accueil", "Argent", "Recovery"])
+        for route in [AppRoute.expenses, .budgets, .addEntry, .goals, .analytics] {
+            #expect(route.tab == .money)
+        }
     }
 }

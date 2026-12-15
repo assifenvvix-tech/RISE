@@ -15,33 +15,8 @@ enum ExpensesMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Onglet Dépenses : historique, saisie et budgets par catégorie, branchés sur SwiftData.
-struct ExpensesTab: View {
-    @State private var period = AnalysisPeriod(.month)
-    @State private var mode: ExpensesMode = LaunchOptions.expensesMode ?? .history
-    let router = AppRouter.shared
-
-    var body: some View {
-        NavigationStack {
-            if LaunchOptions.useDemoData {
-                ExpensesView(snapshot: DemoData.expenses, period: $period, mode: $mode)
-            } else {
-                ExpensesScreen(period: $period, mode: $mode)
-            }
-        }
-        .onChange(of: router.pending, initial: true) { _, _ in
-            if router.consume(.budgets) {
-                mode = .budgets
-                period = AnalysisPeriod(.month)
-            } else if router.consume(.expenses) {
-                mode = .history
-            }
-        }
-    }
-}
-
-/// Version branchée sur les données : lit SwiftData et ouvre les éditeurs.
-private struct ExpensesScreen: View {
+/// Opérations ou budgets branchés sur SwiftData (section de l'onglet Argent).
+struct ExpensesScreen: View {
     @Binding var period: AnalysisPeriod
     @Binding var mode: ExpensesMode
 
@@ -71,7 +46,8 @@ private struct ExpensesScreen: View {
             },
             onSelectBudget: { id in
                 budgetCategory = categories.first { $0.uuid == id }
-            }
+            },
+            showsModePicker: false
         )
         .sheet(item: $editor) { target in
             switch target {
@@ -114,15 +90,19 @@ struct ExpensesView: View {
     var onSelectEntry: (UUID) -> Void = { _ in }
     var onDeleteEntry: (UUID) -> Void = { _ in }
     var onSelectBudget: (UUID) -> Void = { _ in }
+    /// Faux dans l'onglet Argent, qui affiche déjà son propre sélecteur.
+    var showsModePicker = true
 
     var body: some View {
         List {
             Section {
                 VStack(spacing: RiseSpacing.m) {
-                    Picker("Affichage", selection: $mode) {
-                        ForEach(ExpensesMode.allCases) { Text($0.label).tag($0) }
+                    if showsModePicker {
+                        Picker("Affichage", selection: $mode) {
+                            ForEach(ExpensesMode.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
 
                     if mode == .history {
                         PeriodPicker(period: $period, granularities: [.day, .week, .month])
@@ -142,7 +122,6 @@ struct ExpensesView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(RiseColor.background)
-        .navigationTitle("Dépenses")
         .toolbar {
             if let onAdd {
                 ToolbarItem(placement: .primaryAction) {

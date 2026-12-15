@@ -20,6 +20,8 @@ struct HomeSnapshot: Equatable {
     var pendingProvisions: [PendingProvisionItem]
     var goals: [GoalProgressItem]
     var recovery: RecoverySummary?
+    /// Dernières opérations enregistrées (cinq au maximum).
+    var recentEntries: [EntryItem] = []
 
     /// Montant consommé sur le budget du mois.
     var consumed: Int64 { currentSpending + provisionDeposits }
@@ -107,6 +109,7 @@ extension HomeSnapshot {
         recovery: RecoverySummary(
             daysWithoutBet: 12, urgesOvercome: 7, avoidedAmount: 85_000,
             betSpendingThisMonth: 5_000, betSpendingLastMonth: 60_000
-        )
+        ),
+        recentEntries: Array(DemoData.expenses.entries.sorted { $0.date > $1.date }.prefix(5))
     )
 }

@@ -8,10 +8,8 @@ enum AppRoute: String, Equatable, Sendable {
     var tab: AppTab {
         switch self {
         case .home: .home
-        case .expenses, .budgets, .addEntry: .expenses
+        case .expenses, .budgets, .addEntry, .goals, .analytics: .money
         case .recovery, .urge: .recovery
-        case .goals: .goals
-        case .analytics: .analytics
         }
     }
 
@@ -35,12 +33,12 @@ final class AppRouter {
     static let shared = AppRouter()
 
     var selectedTab: AppTab = .home
-    /// Action en attente, consommée par l'onglet concerné (ouvrir la saisie, l'envie de parier, les budgets).
+    /// Action en attente, consommée par l'onglet concerné (ouvrir la saisie, une envie, une rubrique d'Argent).
     private(set) var pending: AppRoute?
 
     func open(_ route: AppRoute) {
         selectedTab = route.tab
-        pending = (route == .budgets || route == .addEntry || route == .urge || route == .expenses) ? route : nil
+        pending = (route == .home || route == .recovery) ? nil : route
     }
 
     /// Renvoie vrai et efface l'action si elle correspond.

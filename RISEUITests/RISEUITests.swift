@@ -20,10 +20,10 @@ final class RISEUITests: XCTestCase {
         app.tabBars.buttons[name].waitAndTap()
     }
 
-    /// Saisit une dépense depuis l'onglet Dépenses.
+    /// Saisit une dépense depuis l'onglet Argent.
     private func addExpense(_ amount: String, category: String) {
-        tab("Dépenses")
-        app.navigationBars["Dépenses"].buttons["Ajouter une opération"].waitAndTap()
+        tab("Argent")
+        app.navigationBars["Argent"].buttons["Ajouter une opération"].waitAndTap()
         // Catégorie d'abord : le clavier numérique pourrait ensuite la masquer.
         let categoryButton = button(containing: category)
         XCTAssertTrue(categoryButton.waitForExistence(timeout: 5))
@@ -76,7 +76,7 @@ final class RISEUITests: XCTestCase {
         // En mode test, la demande d'autorisation des notifications est ignorée.
         app.buttons["Terminer"].waitAndTap()
 
-        XCTAssertTrue(app.staticTexts["Solde budgétaire restant"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Reste à dépenser ce mois"].waitForExistence(timeout: 5))
         XCTAssertTrue(amountText("761", "667").exists, "Le budget d'exemple (761 667) doit apparaître sur l'accueil")
     }
 
@@ -109,7 +109,7 @@ final class RISEUITests: XCTestCase {
         skip.waitAndTap()
         app.navigationBars.buttons["Annuler"].waitAndTap()
 
-        XCTAssertTrue(app.navigationBars["Dépenses"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Argent"].waitForExistence(timeout: 5))
         XCTAssertFalse(amountText("30", "000").exists, "La dépense abandonnée ne doit pas être enregistrée")
     }
 
@@ -156,8 +156,8 @@ final class RISEUITests: XCTestCase {
 
     func testHomeBudgetCardOpensBudgets() {
         launch()
-        app.staticTexts["Solde budgétaire restant"].waitAndTap()
-        XCTAssertTrue(app.navigationBars["Dépenses"].waitForExistence(timeout: 5))
+        app.staticTexts["Reste à dépenser ce mois"].waitAndTap()
+        XCTAssertTrue(app.navigationBars["Argent"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Budgets"].isSelected, "Le mode Budgets doit être affiché")
     }
 }

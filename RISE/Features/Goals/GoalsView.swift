@@ -1,20 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Onglet Objectifs : objectifs d'épargne et provisions, branchés sur SwiftData.
-struct GoalsTab: View {
-    var body: some View {
-        NavigationStack {
-            if LaunchOptions.useDemoData {
-                GoalsView(snapshot: DemoData.goals)
-            } else {
-                GoalsScreen()
-            }
-        }
-    }
-}
-
-private struct GoalsScreen: View {
+/// Objectifs et provisions branchés sur SwiftData (section de l'onglet Argent).
+struct GoalsScreen: View {
     @Query private var goals: [SavingsGoal]
     @Query private var provisions: [Provision]
 
@@ -82,7 +70,6 @@ struct GoalsView: View {
             .padding(.bottom, RiseSpacing.xl)
         }
         .background(RiseColor.background)
-        .navigationTitle("Objectifs")
         .toolbar {
             if onAddGoal != nil || onAddProvision != nil {
                 ToolbarItem(placement: .primaryAction) {

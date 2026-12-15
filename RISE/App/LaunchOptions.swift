@@ -7,7 +7,7 @@ enum LaunchOptions {
     static var useDemoData: Bool { UserDefaults.standard.bool(forKey: "demoData") }
     static var initialTab: AppTab? { UserDefaults.standard.string(forKey: "initialTab").flatMap(AppTab.init(rawValue:)) }
     static var showSettings: Bool { UserDefaults.standard.bool(forKey: "showSettings") }
-    static var expensesMode: ExpensesMode? { UserDefaults.standard.string(forKey: "expensesMode").flatMap(ExpensesMode.init(rawValue:)) }
+    static var moneySection: MoneySection? { UserDefaults.standard.string(forKey: "moneySection").flatMap(MoneySection.init(rawValue:)) }
     /// Tests d'interface : base en mémoire et réglages remis à zéro à chaque lancement.
     static var isUITesting: Bool { UserDefaults.standard.bool(forKey: "uiTesting") }
     static var showHabitSetup: Bool { UserDefaults.standard.bool(forKey: "showHabitSetup") }
@@ -15,7 +15,7 @@ enum LaunchOptions {
     static let useDemoData = false
     static let initialTab: AppTab? = nil
     static let showSettings = false
-    static let expensesMode: ExpensesMode? = nil
+    static let moneySection: MoneySection? = nil
     static let isUITesting = false
     static let showHabitSetup = false
     #endif

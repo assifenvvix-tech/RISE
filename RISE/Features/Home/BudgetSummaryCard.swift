@@ -10,7 +10,7 @@ struct BudgetSummaryCard: View {
         RiseCard(padding: RiseSpacing.l) {
             VStack(alignment: .leading, spacing: RiseSpacing.s) {
                 HStack {
-                    Text("Solde budgétaire restant")
+                    Text("Reste à dépenser ce mois")
                         .font(.riseLabel)
                         .foregroundStyle(RiseColor.inkSecondary)
                     Spacer()
@@ -41,7 +41,7 @@ struct BudgetSummaryCard: View {
                             .foregroundStyle(RiseColor.critical)
                     }
                 } else {
-                    Text("Définis ton budget mensuel pour suivre ton solde.")
+                    Text("Définis ton budget mensuel pour savoir ce qu'il te reste.")
                         .font(.subheadline)
                         .foregroundStyle(RiseColor.inkSecondary)
                 }

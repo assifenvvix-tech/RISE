@@ -1,22 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Onglet Analyses, branché sur SwiftData.
-struct AnalyticsTab: View {
-    @State private var period = AnalysisPeriod(.month)
-
-    var body: some View {
-        NavigationStack {
-            if LaunchOptions.useDemoData {
-                AnalyticsView(snapshot: DemoData.analytics, period: $period)
-            } else {
-                AnalyticsScreen(period: $period)
-            }
-        }
-    }
-}
-
-private struct AnalyticsScreen: View {
+/// Bilan branché sur SwiftData (section de l'onglet Argent).
+struct AnalyticsScreen: View {
     @Binding var period: AnalysisPeriod
 
     @Query private var entries: [LedgerEntry]
@@ -32,12 +18,11 @@ private struct AnalyticsScreen: View {
     }
 }
 
-/// Graphiques simples pour comprendre ses finances sur une période choisie.
+/// Bilan : deux graphiques essentiels (où part l'argent, évolution par mois), plus les addictions s'il y en a.
 struct AnalyticsView: View {
     let snapshot: AnalyticsSnapshot
     @Binding var period: AnalysisPeriod
 
-    @Environment(\.riseCurrency) private var currency
 
     var body: some View {
         ScrollView {
@@ -59,7 +44,6 @@ struct AnalyticsView: View {
             .padding(.bottom, RiseSpacing.xl)
         }
         .background(RiseColor.background)
-        .navigationTitle("Analyses")
     }
 
     @ViewBuilder
@@ -72,22 +56,9 @@ struct AnalyticsView: View {
         ChartCard(title: "Dépenses et revenus", subtitle: "Par mois") {
             MonthlySpendingChart(spending: snapshot.monthlySpending, income: snapshot.monthlyIncome)
         }
-        if !snapshot.budgetComparisons.isEmpty {
-            ChartCard(title: "Budget prévu et réel", subtitle: period.granularity == .year ? "Dernier mois de la période, par catégorie" : "Par catégorie") {
-                BudgetVsActualChart(items: snapshot.budgetComparisons)
-            }
-        }
-        ChartCard(title: "Épargne", subtitle: savingsText) {
-            SavingsEvolutionChart(points: snapshot.savings)
-        }
         if !snapshot.betting.isEmpty {
             ChartCard(title: "Addictions suivies", subtitle: bettingText) {
                 BettingTrendChart(points: snapshot.betting)
-            }
-        }
-        if !snapshot.goals.isEmpty {
-            ChartCard(title: "Objectifs", subtitle: "Progression vers chaque cible") {
-                GoalsProgressChart(goals: snapshot.goals)
             }
         }
     }
@@ -96,12 +67,6 @@ struct AnalyticsView: View {
         guard let top = snapshot.categoryShares.max(by: { $0.amount < $1.amount }), snapshot.totalSpending > 0 else { return nil }
         let percent = Int((Double(top.amount) / Double(snapshot.totalSpending) * 100).rounded())
         return "\(top.name) représente \(percent) % de tes dépenses"
-    }
-
-    private var savingsText: String? {
-        guard let first = snapshot.savings.first, let last = snapshot.savings.last, snapshot.savings.count > 1 else { return nil }
-        let delta = last.value - first.value
-        return "\(MoneyFormatter.string(delta, currency: currency, showSign: true)) sur la période"
     }
 
     private var bettingText: String? {

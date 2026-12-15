@@ -103,7 +103,12 @@ extension SnapshotBuilder {
                 .map { goal in
                     GoalProgressItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal), target: goal.targetAmount, targetDate: goal.targetDate)
                 },
-            recovery: recovery
+            recovery: recovery,
+            recentEntries: entries
+                .filter { $0.kind != .provisionDeposit }
+                .sorted { $0.date > $1.date }
+                .prefix(5)
+                .map(entryItem)
         )
     }
 

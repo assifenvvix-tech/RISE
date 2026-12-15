@@ -91,13 +91,13 @@ jobs:
           shot 04-parametres-clair light -initialTab home -showSettings YES -onboardingCompleted YES
           shot 05-parametres-sombre dark -initialTab home -showSettings YES -onboardingCompleted YES
           shot 06-recovery-vide-sombre dark -initialTab recovery -onboardingCompleted YES
-          shot 07-depenses-clair light -demoData YES -initialTab expenses -onboardingCompleted YES
-          shot 08-budgets-sombre dark -demoData YES -initialTab expenses -expensesMode budgets -onboardingCompleted YES
+          shot 07-argent-operations-clair light -demoData YES -initialTab money -onboardingCompleted YES
+          shot 08-argent-budgets-sombre dark -demoData YES -initialTab money -moneySection budgets -onboardingCompleted YES
           shot 09-recovery-clair light -demoData YES -initialTab recovery -onboardingCompleted YES
           shot 10-recovery-sombre dark -demoData YES -initialTab recovery -onboardingCompleted YES
-          shot 11-objectifs-clair light -demoData YES -initialTab goals -onboardingCompleted YES
-          shot 12-analyses-clair light -demoData YES -initialTab analytics -onboardingCompleted YES
-          shot 13-analyses-sombre dark -demoData YES -initialTab analytics -onboardingCompleted YES
+          shot 11-argent-objectifs-clair light -demoData YES -initialTab money -moneySection goals -onboardingCompleted YES
+          shot 12-argent-bilan-clair light -demoData YES -initialTab money -moneySection review -onboardingCompleted YES
+          shot 13-argent-bilan-sombre dark -demoData YES -initialTab money -moneySection review -onboardingCompleted YES
           shot 14-questionnaire-clair light -demoData YES -initialTab recovery -showHabitSetup YES -onboardingCompleted YES
           ls -la screenshots
 

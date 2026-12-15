@@ -100,29 +100,16 @@ struct HomeView: View {
                     BudgetSummaryCard(snapshot: snapshot)
                 }
 
-                HStack(spacing: RiseSpacing.s) {
-                    tappable("Voir les objectifs", .goals) { StatTile(
-                        title: "Épargne constituée",
-                        systemImage: "banknote",
-                        amount: snapshot.savingsTotal,
-                        detail: snapshot.savingsThisMonth == 0
-                            ? "Rien ce mois-ci"
-                            : "\(MoneyFormatter.compact(snapshot.savingsThisMonth, currency: currency)) ce mois"
-                    ) }
-                    tappable("Voir les provisions", .goals) { StatTile(
-                        title: "Provisions",
-                        systemImage: "calendar.badge.clock",
-                        amount: snapshot.provisionsTotal,
-                        tint: RiseColor.gold,
-                        detail: snapshot.provisionsTotal < 0 ? "À reconstituer" : "Réservé"
-                    ) }
+                if let onAddEntry {
+                    Button(action: onAddEntry) {
+                        Label("Dépense", systemImage: "plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.risePrimary)
+                    .accessibilityLabel("Ajouter une dépense")
                 }
 
-                if let recovery = snapshot.recovery {
-                    tappable("Ouvrir Recovery", .recovery) {
-                        RecoveryIndicatorCard(summary: recovery)
-                    }
-                }
+                recentSection
 
                 tappable("Voir les objectifs", .goals) {
                     GoalsPreviewCard(goals: snapshot.goals)
@@ -133,14 +120,31 @@ struct HomeView: View {
         }
         .background(RiseColor.background)
         .navigationTitle(greeting)
-        .safeAreaInset(edge: .bottom) {
-            if let onAddEntry {
-                Button(action: onAddEntry) {
-                    Label("Ajouter une opération", systemImage: "plus")
+    }
+
+    /// Les cinq dernières opérations, pour vérifier d'un coup d'œil ce qui a été noté.
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+            SectionHeader(
+                title: "Dernières opérations",
+                actionTitle: snapshot.recentEntries.isEmpty ? nil : "Tout voir",
+                action: { onOpen(.expenses) }
+            )
+            RiseCard {
+                if snapshot.recentEntries.isEmpty {
+                    HStack(spacing: RiseSpacing.s) {
+                        CategoryIcon(systemImage: "list.bullet.rectangle")
+                        Text("Note ta première dépense : elle apparaîtra ici.")
+                            .font(.subheadline)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                    }
+                } else {
+                    VStack(spacing: RiseSpacing.s) {
+                        ForEach(snapshot.recentEntries) { item in
+                            EntryRow(entry: item)
+                        }
+                    }
                 }
-                .buttonStyle(.risePrimary)
-                .padding(.horizontal, RiseSpacing.m)
-                .padding(.bottom, RiseSpacing.xs)
             }
         }
     }

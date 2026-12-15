@@ -143,6 +143,14 @@ struct AddictionSetupView: View {
                     }
                     .pickerStyle(.segmented)
                     Text(kind.spendingHint).font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                    if let frequency = answer.wrappedValue.frequency {
+                        let periods = AddictionEstimator.periodsPerYear(answer.wrappedValue.period, frequency: frequency)
+                        Text(answer.wrappedValue.period == .day
+                             ? "Compté sur les jours où tu en dépenses : environ \(periods) jours par an, d'après ta fréquence."
+                             : "Compté sur environ \(periods) semaines par an, d'après ta fréquence.")
+                            .font(.footnote)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                    }
                 }
             }
             question("4. Ton objectif ?") {
@@ -235,7 +243,30 @@ struct AddictionSetupView: View {
         }
     }
 
+    /// Ce qu'il manque pour continuer, affiché au-dessus du bouton grisé.
+    private var missingHint: String? {
+        guard case .questions(let index) = stage else { return nil }
+        let kind = selection[index]
+        let missing = (answers[kind] ?? AddictionAnswers(addiction: kind)).missingAnswers
+        guard !missing.isEmpty else { return nil }
+        return "Pour continuer, réponds à : " + missing.joined(separator: ", ") + "."
+    }
+
     private var footer: some View {
+        VStack(spacing: RiseSpacing.xs) {
+            if let missingHint {
+                Text(missingHint)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(RiseColor.warning)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, RiseSpacing.l)
+            }
+            footerButtons
+        }
+    }
+
+    private var footerButtons: some View {
         HStack(spacing: RiseSpacing.m) {
             if stage != .choose || !isOnboarding {
                 Button(stage == .choose ? "Fermer" : "Retour") { goBack() }

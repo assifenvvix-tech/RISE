@@ -333,7 +333,7 @@ final class RecoveryPlan {
     /// Coût mensuel estimé de l'habitude (0 si le questionnaire n'a pas été rempli).
     var monthlyCost: Int64 {
         guard let spendingPeriod else { return 0 }
-        return AddictionEstimator.monthlyCost(amount: spendingAmount, period: spendingPeriod)
+        return AddictionEstimator.monthlyCost(amount: spendingAmount, period: spendingPeriod, frequency: frequency)
     }
 
     var duration: UsageDuration? {

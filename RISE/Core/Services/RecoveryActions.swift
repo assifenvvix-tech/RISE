@@ -16,13 +16,24 @@ struct AddictionAnswers: Equatable {
             && (addiction != .other || !customName.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
-    var monthlyCost: Int64 { AddictionEstimator.monthlyCost(amount: amount, period: period) }
-    var yearlyCost: Int64 { AddictionEstimator.yearlyCost(amount: amount, period: period) }
+    /// Questions encore sans réponse, dans l'ordre, pour dire clairement ce qui manque.
+    var missingAnswers: [String] {
+        var missing: [String] = []
+        if addiction == .other && customName.trimmingCharacters(in: .whitespaces).isEmpty { missing.append("le nom de l'habitude") }
+        if frequency == nil { missing.append("la fréquence (question 1)") }
+        if duration == nil { missing.append("la durée (question 2)") }
+        if amount <= 0 { missing.append("le montant (question 3)") }
+        if mode == nil { missing.append("ton objectif (question 4)") }
+        return missing
+    }
+
+    var monthlyCost: Int64 { AddictionEstimator.monthlyCost(amount: amount, period: period, frequency: frequency) }
+    var yearlyCost: Int64 { AddictionEstimator.yearlyCost(amount: amount, period: period, frequency: frequency) }
     var pastSpending: Int64 {
         guard let duration else { return 0 }
-        return AddictionEstimator.pastSpending(amount: amount, period: period, duration: duration)
+        return AddictionEstimator.pastSpending(amount: amount, period: period, duration: duration, frequency: frequency)
     }
-    var weeklyLimit: Int64 { mode == .reduce ? AddictionEstimator.suggestedWeeklyLimit(amount: amount, period: period) : 0 }
+    var weeklyLimit: Int64 { mode == .reduce ? AddictionEstimator.suggestedWeeklyLimit(amount: amount, period: period, frequency: frequency) : 0 }
     /// Ce que l'objectif permet de garder chaque mois : tout en arrêtant, la moitié en réduisant.
     var monthlySavingsGoal: Int64 { mode == .reduce ? monthlyCost / 2 : monthlyCost }
     var amountPerOccasion: Int64 {

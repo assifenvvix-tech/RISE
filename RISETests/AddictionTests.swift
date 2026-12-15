@@ -10,7 +10,7 @@ struct AddictionEstimatorTests {
         #expect(AddictionEstimator.yearlyCost(amount: 10_000, period: .week) == 520_000)
         #expect(AddictionEstimator.monthlyCost(amount: 10_000, period: .week) == 43_334)
         #expect(AddictionEstimator.weeklyCost(amount: 10_000, period: .week) == 10_000)
-        #expect(AddictionEstimator.pastSpending(amount: 10_000, period: .week, duration: .oneToThreeYears) == 43_334 * 24)
+        #expect(AddictionEstimator.pastSpending(amount: 10_000, period: .week, duration: .oneToThreeYears) == 1_040_000)
         #expect(AddictionEstimator.suggestedWeeklyLimit(amount: 10_000, period: .week) == 5_000)
     }
 
@@ -19,7 +19,18 @@ struct AddictionEstimatorTests {
         #expect(AddictionEstimator.yearlyCost(amount: 2_000, period: .day) == 730_000)
         #expect(AddictionEstimator.monthlyCost(amount: 2_000, period: .day) == 60_834)
         #expect(AddictionEstimator.weeklyCost(amount: 2_000, period: .day) == 14_000)
-        #expect(AddictionEstimator.pastSpending(amount: 2_000, period: .day, duration: .overFiveYears) == 60_834 * 72)
+        #expect(AddictionEstimator.pastSpending(amount: 2_000, period: .day, duration: .overFiveYears) == 4_380_000)
+    }
+
+    @Test("« Par jour » ne compte que les jours où l'on dépense, et aucun arrondi ne s'accumule")
+    func perDayFollowsFrequency() {
+        // Cas signalé : 25 000 par jour, plusieurs fois par semaine, depuis plus de 5 ans.
+        #expect(AddictionEstimator.yearlyCost(amount: 25_000, period: .day, frequency: .severalPerWeek) == 4_550_000)
+        #expect(AddictionEstimator.pastSpending(amount: 25_000, period: .day, duration: .overFiveYears, frequency: .severalPerWeek) == 27_300_000)
+        #expect(AddictionEstimator.pastSpending(amount: 25_000, period: .day, duration: .overFiveYears, frequency: .daily) == 54_750_000)
+        #expect(AddictionEstimator.amountPerOccasion(amount: 25_000, period: .day, frequency: .severalPerWeek) == 25_000)
+        // « Par semaine » avec « moins souvent » : 24 occasions par an, pas 52.
+        #expect(AddictionEstimator.yearlyCost(amount: 10_000, period: .week, frequency: .lessOften) == 240_000)
     }
 
     @Test("Montant par occasion selon la fréquence")
@@ -75,7 +86,7 @@ struct MultiAddictionTests {
         #expect(betting.category?.name == "Paris sportifs")
         #expect(alcohol.category?.role == .addiction)
         #expect(alcohol.category?.name == "Alcool")
-        #expect(alcohol.estimatedPastSpending == 43_334 * 24)
+        #expect(alcohol.estimatedPastSpending == 1_040_000)
         #expect(alcohol.usualBetAmount == 2_858)
         // Catégories initiales créées avant, sans doublon.
         let categories = try context.fetch(FetchDescriptor<BudgetCategory>())
@@ -107,7 +118,7 @@ struct MultiAddictionTests {
         #expect(alcoholSnapshot.summary.daysWithoutBet == 2)
         #expect(alcoholSnapshot.urgesTotal == 0)
         #expect(alcoholSnapshot.addiction == .alcohol)
-        #expect(alcoholSnapshot.pastSpending == 43_334 * 24)
+        #expect(alcoholSnapshot.pastSpending == 1_040_000)
 
         // Les deux comptent dans les dépenses liées aux addictions.
         let summary = builder.calculator.periodSummary(entries.map(\.value))
@@ -204,5 +215,18 @@ struct CoachTests {
         #expect(text.contains("ne pose aucun diagnostic"))
         #expect(text.contains("urgences"))
         #expect(text.contains("60"))
+    }
+}
+
+@Suite("Questionnaire rapide : ce qui manque")
+struct MissingAnswersTests {
+    @Test("Le bouton grisé dit quelle question reste sans réponse")
+    func missing() {
+        var answers = AddictionAnswers(addiction: .sportsBetting, frequency: .severalPerWeek, duration: .overFiveYears, amount: 25_000, period: .day)
+        #expect(answers.missingAnswers == ["ton objectif (question 4)"])
+        answers.mode = .stop
+        #expect(answers.missingAnswers.isEmpty)
+        #expect(answers.isComplete)
+        #expect(AddictionAnswers(addiction: .alcohol).missingAnswers.count == 4)
     }
 }

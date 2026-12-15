@@ -170,7 +170,7 @@ final class RISEUITests: XCTestCase {
     func testQuickQuestionnaireEstimatesPastSpending() {
         launch()
         setUpHabit("Alcool", amount: "10000")
-        // 10 000 par semaine = 43 334 par mois ; 1 à 3 ans retenus comme 24 mois = 1 040 016.
+        // 10 000 par semaine = 43 334 par mois ; 1 à 3 ans retenus comme 24 mois = 1 040 000.
         require(amountText("1", "040"), "Le montant déjà dépensé doit apparaître dans Recovery")
         require(button(containing: "J'ai envie de boire"), "Le vocabulaire doit s'adapter à l'addiction")
     }

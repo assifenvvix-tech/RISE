@@ -220,48 +220,58 @@ enum UsageDuration: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// Estimations du questionnaire rapide, à partir du montant dépensé par jour ou par semaine.
 enum AddictionEstimator {
-    private static func yearly(_ amount: Int64, _ period: SpendingPeriod) -> Int64? {
+    /// Nombre de jours (ou de semaines) de dépense par an.
+    /// « Par jour » compte les jours où l'on dépense : 25 000 par jour, plusieurs fois par semaine,
+    /// c'est 182 jours par an et non 365. « Par semaine » ne compte pas plus de semaines qu'il n'y a d'occasions.
+    static func periodsPerYear(_ period: SpendingPeriod, frequency: UsageFrequency?) -> Int64 {
+        guard let frequency else { return period.perYear }
+        return min(period.perYear, frequency.timesPerYear)
+    }
+
+    private static func yearly(_ amount: Int64, _ period: SpendingPeriod, _ frequency: UsageFrequency?) -> Int64? {
         guard amount > 0 else { return 0 }
-        let (result, overflow) = amount.multipliedReportingOverflow(by: period.perYear)
+        let (result, overflow) = amount.multipliedReportingOverflow(by: periodsPerYear(period, frequency: frequency))
         return overflow ? nil : result
     }
 
     /// Coût par an.
-    static func yearlyCost(amount: Int64, period: SpendingPeriod) -> Int64 {
-        yearly(amount, period) ?? .max
+    static func yearlyCost(amount: Int64, period: SpendingPeriod, frequency: UsageFrequency? = nil) -> Int64 {
+        yearly(amount, period, frequency) ?? .max
     }
 
     /// Coût moyen par mois (arrondi au supérieur).
-    static func monthlyCost(amount: Int64, period: SpendingPeriod) -> Int64 {
-        guard let year = yearly(amount, period) else { return .max }
+    static func monthlyCost(amount: Int64, period: SpendingPeriod, frequency: UsageFrequency? = nil) -> Int64 {
+        guard let year = yearly(amount, period, frequency) else { return .max }
         return (year + 11) / 12
     }
 
-    /// Coût par semaine.
-    static func weeklyCost(amount: Int64, period: SpendingPeriod) -> Int64 {
+    /// Coût moyen par semaine (arrondi au supérieur).
+    static func weeklyCost(amount: Int64, period: SpendingPeriod, frequency: UsageFrequency? = nil) -> Int64 {
+        guard let year = yearly(amount, period, frequency) else { return .max }
         switch period {
-        case .week: return amount
+        case .week: return (year + 51) / 52
         case .day:
-            let (result, overflow) = amount.multipliedReportingOverflow(by: 7)
-            return overflow ? .max : result
+            let (days, overflow) = year.multipliedReportingOverflow(by: 7)
+            return overflow ? .max : (days + 364) / 365
         }
     }
 
     /// Montant moyen par occasion : coût par an ÷ nombre d'occasions par an.
     /// C'est le montant « gardé » proposé quand une envie est surmontée.
     static func amountPerOccasion(amount: Int64, period: SpendingPeriod, frequency: UsageFrequency) -> Int64 {
-        guard let year = yearly(amount, period) else { return .max }
+        guard let year = yearly(amount, period, frequency) else { return .max }
         return (year + frequency.timesPerYear - 1) / frequency.timesPerYear
     }
 
-    /// Total déjà dépensé depuis le début : coût par mois × durée en mois.
-    static func pastSpending(amount: Int64, period: SpendingPeriod, duration: UsageDuration) -> Int64 {
-        let (total, overflow) = monthlyCost(amount: amount, period: period).multipliedReportingOverflow(by: duration.months)
-        return overflow ? .max : total
+    /// Total déjà dépensé depuis le début : coût par an × durée en mois ÷ 12, calculé sans arrondi intermédiaire.
+    static func pastSpending(amount: Int64, period: SpendingPeriod, duration: UsageDuration, frequency: UsageFrequency? = nil) -> Int64 {
+        guard let year = yearly(amount, period, frequency) else { return .max }
+        let (total, overflow) = year.multipliedReportingOverflow(by: duration.months)
+        return overflow ? .max : (total + 11) / 12
     }
 
     /// Limite par semaine proposée pour « réduire » : la moitié du coût actuel.
-    static func suggestedWeeklyLimit(amount: Int64, period: SpendingPeriod) -> Int64 {
-        weeklyCost(amount: amount, period: period) / 2
+    static func suggestedWeeklyLimit(amount: Int64, period: SpendingPeriod, frequency: UsageFrequency? = nil) -> Int64 {
+        weeklyCost(amount: amount, period: period, frequency: frequency) / 2
     }
 }

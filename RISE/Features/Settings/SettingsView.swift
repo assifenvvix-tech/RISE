@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.userName) private var userName = ""
     @AppStorage(SettingsKey.currencyCode) private var currencyCode = Currency.default.code
     @AppStorage(SettingsKey.appearance) private var appearance: AppearancePreference = .system
+    @AppStorage(SettingsKey.assistantTone) private var toneRaw = AssistantTone.gentle.rawValue
     @Environment(\.modelContext) private var modelContext
     @State private var currencyError: String?
 
@@ -38,6 +39,9 @@ struct SettingsView: View {
                     }
                     NavigationLink { CategoriesSettingsView() } label: {
                         Label("Catégories", systemImage: "square.grid.2x2")
+                    }
+                    Picker("Ton de RISE", selection: $toneRaw) {
+                        ForEach(AssistantTone.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                     Picker("Thème", selection: $appearance) {
                         ForEach(AppearancePreference.allCases) { option in

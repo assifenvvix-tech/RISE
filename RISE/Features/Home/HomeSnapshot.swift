@@ -22,6 +22,8 @@ struct HomeSnapshot: Equatable {
     var recovery: RecoverySummary?
     /// Dernières opérations enregistrées (cinq au maximum).
     var recentEntries: [EntryItem] = []
+    /// Le rêve confié à RISE (objectif de vie), s'il existe.
+    var lifeGoal: LifeGoalItem? = nil
 
     /// Montant consommé sur le budget du mois.
     var consumed: Int64 { currentSpending + provisionDeposits }
@@ -110,6 +112,10 @@ extension HomeSnapshot {
             daysWithoutBet: 12, urgesOvercome: 7, avoidedAmount: 85_000,
             betSpendingThisMonth: 5_000, betSpendingLastMonth: 60_000
         ),
-        recentEntries: Array(DemoData.expenses.entries.sorted { $0.date > $1.date }.prefix(5))
+        recentEntries: Array(DemoData.expenses.entries.sorted { $0.date > $1.date }.prefix(5)),
+        lifeGoal: LifeGoalItem(
+            id: UUID(), name: "Ouvrir mon commerce", systemImage: "storefront", saved: 450_000, target: 3_000_000,
+            targetDate: Calendar.rise.date(byAdding: .year, value: 2, to: .now), photoData: nil
+        )
     )
 }

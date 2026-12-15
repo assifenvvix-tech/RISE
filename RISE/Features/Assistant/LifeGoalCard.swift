@@ -1,0 +1,144 @@
+import SwiftData
+import SwiftUI
+import UIKit
+
+/// Rêve de la personne, tel qu'affiché sur l'Accueil.
+struct LifeGoalItem: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var systemImage: String
+    var saved: Int64
+    var target: Int64
+    var targetDate: Date?
+    var photoData: Data?
+
+    var progress: Double { target > 0 ? min(Double(saved) / Double(target), 1) : 0 }
+
+    /// Somme à mettre de côté chaque mois pour tenir la date.
+    func monthlyNeeded(from now: Date = .now, calendar: Calendar = .rise) -> Int64? {
+        guard let targetDate else { return nil }
+        let months = calendar.dateComponents([.month], from: calendar.startOfMonth(for: now), to: calendar.startOfMonth(for: targetDate)).month ?? 0
+        let amount = LifePlan.monthlyTarget(cost: target, saved: saved, months: max(months, 1))
+        return amount > 0 ? amount : nil
+    }
+}
+
+/// Carte du rêve : photo, jauge qui monte, effort mensuel, et la phrase de RISE.
+struct LifeGoalCard: View {
+    let item: LifeGoalItem
+    /// Phrase de RISE affichée sous la carte (nil pour ne rien afficher).
+    var line: String?
+
+    @Environment(\.riseCurrency) private var currency
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                if let data = item.photoData, let image = UIImage(data: data) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 150)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .overlay(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom))
+                } else {
+                    LinearGradient(colors: [RiseColor.accent, RiseColor.accent.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .frame(height: 110)
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: item.systemImage)
+                                .font(.system(size: 44, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.35))
+                                .padding(RiseSpacing.m)
+                        }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mon rêve").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                    Text(item.name).font(.title3.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                }
+                .padding(RiseSpacing.m)
+            }
+
+            VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(MoneyFormatter.string(item.saved, currency: currency))
+                        .font(.riseAmountSmall)
+                        .foregroundStyle(RiseColor.ink)
+                    Text("sur \(MoneyFormatter.string(item.target, currency: currency))")
+                        .font(.footnote)
+                        .foregroundStyle(RiseColor.inkSecondary)
+                    Spacer()
+                    Text("\(Int((item.progress * 100).rounded())) %")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RiseColor.accent)
+                }
+                RiseProgressBar(value: item.progress, tint: RiseColor.accent, height: 10)
+                if let monthly = item.monthlyNeeded(), let date = item.targetDate {
+                    Text("\(MoneyFormatter.string(monthly, currency: currency)) par mois pour y arriver en \(date.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "fr_FR"))))")
+                        .font(.footnote)
+                        .foregroundStyle(RiseColor.inkSecondary)
+                }
+                if let line {
+                    HStack(alignment: .top, spacing: RiseSpacing.xs) {
+                        AssistantAvatar(size: 22)
+                        Text(line).font(.footnote).foregroundStyle(RiseColor.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, RiseSpacing.xxs)
+                }
+            }
+            .padding(RiseSpacing.m)
+        }
+        .background(RiseColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: RiseRadius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Invitation, pour les personnes déjà inscrites, à confier leur rêve à RISE.
+struct DreamInvitationCard: View {
+    var body: some View {
+        RiseCard {
+            HStack(alignment: .top, spacing: RiseSpacing.s) {
+                AssistantAvatar(size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Quel est ton plus grand rêve ?").font(.headline).foregroundStyle(RiseColor.ink)
+                    Text("Dis-le à RISE : il calcule ce qu'il faut mettre de côté chaque mois et te le rappelle à chaque envie de dépenser.")
+                        .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(RiseColor.inkSecondary)
+            }
+        }
+    }
+}
+
+/// Enregistrement du rêve : un seul objectif de vie à la fois.
+enum LifeGoalActions {
+    static func setLifeGoal(name: String, cost: Int64, targetDate: Date?, photoData: Data?, in context: ModelContext) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, cost > 0 else { return }
+        for goal in try context.fetch(FetchDescriptor<SavingsGoal>()) where goal.isLifeGoal {
+            goal.isLifeGoal = false
+        }
+        let goal = SavingsGoal(name: trimmed, symbolName: DreamOption.symbol(for: trimmed), color: .emerald, targetAmount: cost, targetDate: targetDate)
+        goal.isLifeGoal = true
+        goal.photoData = photoData
+        context.insert(goal)
+    }
+}
+
+/// Réduit une photo pour la stocker sans alourdir l'app ni les sauvegardes.
+enum PhotoResizer {
+    static func jpeg(from data: Data, maxSide: CGFloat = 1200, quality: CGFloat = 0.75) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: quality)
+    }
+}

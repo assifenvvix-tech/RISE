@@ -21,11 +21,13 @@ enum SettingsKey {
     static let lastExportDate = "lastExportDate"
     /// Vrai quand la carte « Rappels et Face ID » de l'accueil a été traitée (activée ou « Plus tard »).
     static let setupPromptDone = "setupPromptDone"
+    /// Ton de l'assistant RISE : doux ou franc (voir AssistantTone).
+    static let assistantTone = "assistantTone"
 
     /// Toutes les clés exportées avec les données.
     static let exported: [String] = [
         userName, currencyCode, appearance, plannedMonthlyIncome, biometricLockEnabled, hideInAppSwitcher,
         trustedContactName, trustedContactDetail, dailyReminderEnabled, dailyReminderTime, weeklyReviewEnabled,
-        budgetAlertsEnabled, goalRemindersEnabled, recoveryEncouragementEnabled,
+        budgetAlertsEnabled, goalRemindersEnabled, recoveryEncouragementEnabled, assistantTone,
     ]
 }

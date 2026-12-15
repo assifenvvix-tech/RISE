@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -17,6 +18,8 @@ struct GoalEditorView: View {
     @State private var hasTargetDate = true
     @State private var targetDate = Calendar.rise.date(byAdding: .year, value: 1, to: .now) ?? .now
     @State private var didLoad = false
+    @State private var photoData: Data?
+    @State private var photoItem: PhotosPickerItem?
 
     private var target: Int64? { MoneyFormatter.parse(targetText, currency: currency) }
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && (target ?? 0) > 0 }
@@ -58,6 +61,32 @@ struct GoalEditorView: View {
                         DatePicker("Atteindre avant le", selection: $targetDate, in: Date.now..., displayedComponents: .date)
                     }
                 }
+                if goal?.isLifeGoal == true {
+                    Section {
+                        if let photoData, let image = UIImage(data: photoData) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 140)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+                        }
+                        PhotosPicker(selection: $photoItem, matching: .images) {
+                            Label(photoData == nil ? "Ajouter une photo" : "Changer la photo", systemImage: "photo")
+                        }
+                        if photoData != nil {
+                            Button("Retirer la photo", role: .destructive) { photoData = nil }
+                        }
+                    } header: {
+                        Text("Photo de mon rêve")
+                    }
+                    .onChange(of: photoItem) { _, item in
+                        Task {
+                            guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
+                            photoData = PhotoResizer.jpeg(from: data) ?? data
+                        }
+                    }
+                }
                 Section("Apparence") {
                     SymbolPicker(selection: $symbol, tint: color.color)
                     ColorTokenPicker(selection: $color)
@@ -83,6 +112,7 @@ struct GoalEditorView: View {
         initialText = MoneyFormatter.inputString(goal.initialAmount, currency: currency)
         hasTargetDate = goal.targetDate != nil
         if let date = goal.targetDate { targetDate = date }
+        photoData = goal.photoData
     }
 
     private func save() {
@@ -96,6 +126,7 @@ struct GoalEditorView: View {
             goal.targetAmount = target
             goal.initialAmount = initial
             goal.targetDate = hasTargetDate ? targetDate : nil
+            if goal.isLifeGoal { goal.photoData = photoData }
         } else {
             modelContext.insert(SavingsGoal(name: trimmed, symbolName: symbol, color: color, targetAmount: target, initialAmount: initial, targetDate: hasTargetDate ? targetDate : nil))
         }

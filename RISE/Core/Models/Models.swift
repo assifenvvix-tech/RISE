@@ -175,6 +175,10 @@ final class SavingsGoal {
     var targetDate: Date?
     var isArchived: Bool = false
     var createdAt: Date = Date.now
+    /// Vrai pour l'objectif de vie (le rêve) choisi avec RISE au premier lancement. Un seul à la fois.
+    var isLifeGoal: Bool = false
+    /// Photo du rêve, affichée sur l'Accueil et lors des envies de dépenser.
+    @Attribute(.externalStorage) var photoData: Data?
 
     @Relationship(deleteRule: .nullify, inverse: \LedgerEntry.goal)
     var entries: [LedgerEntry]? = []

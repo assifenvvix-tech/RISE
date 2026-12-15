@@ -26,7 +26,10 @@ struct BackupTests {
         try SeedDataService.applyExampleBudget(in: source, currency: .xof)
         let food = try #require(try source.fetch(FetchDescriptor<BudgetCategory>()).first { $0.name == "Alimentation" })
         let goal = SavingsGoal(name: "Moto", symbolName: "bicycle", color: .sky, targetAmount: 600_000)
+        goal.isLifeGoal = true
+        goal.photoData = Data([9, 8, 7])
         source.insert(goal)
+        sourceDefaults.set(AssistantTone.direct.rawValue, forKey: SettingsKey.assistantTone)
         source.insert(LedgerEntry(amount: 18_500, kind: .expense, title: "Marché", category: food))
         source.insert(LedgerEntry(amount: 25_000, kind: .savingDeposit, goal: goal))
         source.insert(AlertRule(amount: 50_000))
@@ -52,6 +55,9 @@ struct BackupTests {
 
         let restoredGoal = try #require(try target.fetch(FetchDescriptor<SavingsGoal>()).first)
         #expect(restoredGoal.entries?.first?.amount == 25_000)
+        #expect(restoredGoal.isLifeGoal)
+        #expect(restoredGoal.photoData == Data([9, 8, 7]))
+        #expect(targetDefaults.string(forKey: SettingsKey.assistantTone) == AssistantTone.direct.rawValue)
         let restoredFood = try #require(try target.fetch(FetchDescriptor<BudgetCategory>()).first { $0.name == "Alimentation" })
         #expect(restoredFood.entries?.first?.amount == 18_500)
 

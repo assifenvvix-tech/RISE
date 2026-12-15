@@ -108,7 +108,11 @@ extension SnapshotBuilder {
                 .filter { $0.kind != .provisionDeposit }
                 .sorted { $0.date > $1.date }
                 .prefix(5)
-                .map(entryItem)
+                .map(entryItem),
+            lifeGoal: activeGoals.first(where: \.isLifeGoal).map { goal in
+                LifeGoalItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal),
+                             target: goal.targetAmount, targetDate: goal.targetDate, photoData: goal.photoData)
+            }
         )
     }
 

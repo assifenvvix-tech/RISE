@@ -66,16 +66,34 @@ final class RISEUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(thousands).\(units)\\b.*")).firstMatch
     }
 
-    func testOnboardingWithExampleBudget() {
+    /// Premier lancement : RISE pose ses questions, en commençant par le rêve, puis affiche le plan.
+    func testAssistantOnboardingBuildsLifePlan() {
         launch(onboarded: false)
-        // Trois écrans : bienvenue (prénom, monnaie), budget de départ, habitude.
-        app.buttons["Commencer"].waitAndTap()
-        button(containing: "Partir d'un exemple").waitAndTap()
-        app.buttons["Continuer"].waitAndTap()
-        app.buttons["Aucune, continuer"].waitAndTap()
+        require(app.staticTexts["Dis-moi : qu'est-ce que tu veux accomplir le plus dans ta vie ?"], "RISE doit commencer par le rêve")
+        app.buttons["Ouvrir mon commerce"].waitAndTap()
 
-        XCTAssertTrue(app.staticTexts["Reste à dépenser ce mois"].waitForExistence(timeout: 5))
-        XCTAssertTrue(amountText("761", "667").exists, "Le budget d'exemple (761 667) doit apparaître sur l'accueil")
+        let cost = app.textFields["Coût du rêve"].firstMatch
+        cost.waitAndTap()
+        for digit in "3000000" { app.typeText(String(digit)); usleep(150_000) }
+        app.buttons["3 ans"].waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Plus tard"].waitAndTap()
+
+        let income = app.textFields["Revenu mensuel"].firstMatch
+        income.waitAndTap()
+        for digit in "500000" { app.typeText(String(digit)); usleep(150_000) }
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Oui, prépare-moi un budget"].waitAndTap()
+        app.buttons["Non, aucune"].waitAndTap()
+        app.buttons["Passer"].waitAndTap()
+        app.buttons["Franc et direct"].waitAndTap()
+
+        // 3 000 000 sur 36 mois = 83 334 par mois, soit 17 % d'un revenu de 500 000.
+        require(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '83' AND label CONTAINS '17 %'")).firstMatch, "Le plan doit être calculé")
+        app.buttons["C'est parti"].waitAndTap()
+
+        require(app.staticTexts["Reste à dépenser ce mois"], "L'accueil doit s'afficher")
+        require(button(containing: "Ouvrir mon commerce"), "Le rêve doit apparaître sur l'accueil")
     }
 
     /// Saisie rapide depuis l'accueil : montant, puis un toucher sur la catégorie enregistre.

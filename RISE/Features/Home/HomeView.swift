@@ -49,6 +49,7 @@ private struct HomeScreen: View {
     @AppStorage(SettingsKey.setupPromptDone) private var setupPromptDone = false
 
     @State private var isAddingEntry = false
+    @State private var isTellingDream = false
 
     var body: some View {
         HomeView(
@@ -64,10 +65,14 @@ private struct HomeScreen: View {
             },
             onAddEntry: { isAddingEntry = true },
             onOpen: onOpen,
+            onTellDream: { isTellingDream = true },
             showsSetupPrompt: !setupPromptDone && !entries.isEmpty
         )
         .sheet(isPresented: $isAddingEntry) {
             EntryEditorView(entry: nil)
+        }
+        .fullScreenCover(isPresented: $isTellingDream) {
+            AssistantOnboardingView(mode: .dreamOnly)
         }
     }
 }
@@ -78,6 +83,8 @@ struct HomeView: View {
     var onConfirmProvision: (PendingProvisionItem) -> Void = { _ in }
     var onAddEntry: (() -> Void)? = nil
     var onOpen: (AppRoute) -> Void = { _ in }
+    /// Ouvre la conversation avec RISE pour confier son rêve (personnes inscrites avant la 1.3).
+    var onTellDream: (() -> Void)? = nil
     /// Rappels et Face ID sont proposés ici, après la première opération, plutôt qu'au premier lancement.
     var showsSetupPrompt = false
 
@@ -94,6 +101,15 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RiseSpacing.m) {
+                if let lifeGoal = snapshot.lifeGoal {
+                    tappable("Voir les objectifs", .goals) {
+                        LifeGoalCard(item: lifeGoal, line: AssistantVoice.homeLine(progress: lifeGoal.progress, tone: AssistantTone.current))
+                    }
+                } else if let onTellDream {
+                    Button(action: onTellDream) { DreamInvitationCard() }
+                        .buttonStyle(.plain)
+                }
+
                 ForEach(snapshot.pendingProvisions) { item in
                     PendingProvisionBanner(item: item) { onConfirmProvision(item) }
                 }

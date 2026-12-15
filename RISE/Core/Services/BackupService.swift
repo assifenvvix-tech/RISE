@@ -30,6 +30,9 @@ struct RiseBackup: Codable, Equatable {
     struct Goal: Codable, Equatable {
         var uuid: UUID, name: String, symbolName: String, colorRaw: String, targetAmount: Int64, initialAmount: Int64
         var targetDate: Date?, isArchived: Bool, createdAt: Date
+        /// Ajoutés en 1.3 : absents des sauvegardes plus anciennes.
+        var isLifeGoal: Bool? = nil
+        var photoData: Data? = nil
     }
 
     struct Rule: Codable, Equatable {
@@ -157,7 +160,7 @@ enum BackupService {
                 .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, totalAmount: $0.totalAmount, monthlyAmount: $0.monthlyAmount, dueDate: $0.dueDate, recurrenceRaw: $0.recurrenceRaw, startMonth: $0.startMonth, autoDeposit: $0.autoDeposit, isArchived: $0.isArchived, createdAt: $0.createdAt)
             },
             goals: try context.fetch(FetchDescriptor<SavingsGoal>()).map {
-                .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, colorRaw: $0.colorRaw, targetAmount: $0.targetAmount, initialAmount: $0.initialAmount, targetDate: $0.targetDate, isArchived: $0.isArchived, createdAt: $0.createdAt)
+                .init(uuid: $0.uuid, name: $0.name, symbolName: $0.symbolName, colorRaw: $0.colorRaw, targetAmount: $0.targetAmount, initialAmount: $0.initialAmount, targetDate: $0.targetDate, isArchived: $0.isArchived, createdAt: $0.createdAt, isLifeGoal: $0.isLifeGoal, photoData: $0.photoData)
             },
             alertRules: try context.fetch(FetchDescriptor<AlertRule>()).map {
                 .init(uuid: $0.uuid, amount: $0.amount, isEnabled: $0.isEnabled, appliesToAllCategories: $0.appliesToAllCategories, reflectionSeconds: $0.reflectionSeconds, message: $0.message, createdAt: $0.createdAt, categoryIDs: ($0.categories ?? []).map(\.uuid))
@@ -238,6 +241,8 @@ enum BackupService {
             goal.uuid = item.uuid
             goal.isArchived = item.isArchived
             goal.createdAt = item.createdAt
+            goal.isLifeGoal = item.isLifeGoal ?? false
+            goal.photoData = item.photoData
             context.insert(goal)
             goals[item.uuid] = goal
         }

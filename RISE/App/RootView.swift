@@ -26,7 +26,7 @@ struct RootView: View {
                         await NotificationService.reschedule()
                     }
             } else {
-                OnboardingView()
+                AssistantOnboardingView()
             }
 
             if lock.isLocked && onboardingCompleted {

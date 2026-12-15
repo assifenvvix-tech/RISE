@@ -98,6 +98,7 @@ jobs:
           shot 11-objectifs-clair light -demoData YES -initialTab goals -onboardingCompleted YES
           shot 12-analyses-clair light -demoData YES -initialTab analytics -onboardingCompleted YES
           shot 13-analyses-sombre dark -demoData YES -initialTab analytics -onboardingCompleted YES
+          shot 14-questionnaire-clair light -demoData YES -initialTab recovery -showHabitSetup YES -onboardingCompleted YES
           ls -la screenshots
 
       - name: Publier les captures

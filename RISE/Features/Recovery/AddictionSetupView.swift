@@ -9,6 +9,8 @@ struct AddictionSetupView: View {
     /// Vrai pendant le premier lancement : propose « Aucune » et n'affiche pas de bouton Fermer.
     var isOnboarding = false
     var onFinish: () -> Void = {}
+    /// Réponses préremplies (captures d'écran automatiques uniquement).
+    var preview: AddictionAnswers? = nil
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.riseCurrency) private var currency
@@ -40,6 +42,13 @@ struct AddictionSetupView: View {
         }
         .background(RiseColor.background.ignoresSafeArea())
         .animation(.snappy, value: stage)
+        .onAppear {
+            guard let preview, selection.isEmpty else { return }
+            selection = [preview.addiction]
+            answers[preview.addiction] = preview
+            amountTexts[preview.addiction] = MoneyFormatter.inputString(preview.amount, currency: currency)
+            stage = .questions(0)
+        }
     }
 
     // MARK: Choix

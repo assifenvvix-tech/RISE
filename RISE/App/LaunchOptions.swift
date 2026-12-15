@@ -10,11 +10,13 @@ enum LaunchOptions {
     static var expensesMode: ExpensesMode? { UserDefaults.standard.string(forKey: "expensesMode").flatMap(ExpensesMode.init(rawValue:)) }
     /// Tests d'interface : base en mémoire et réglages remis à zéro à chaque lancement.
     static var isUITesting: Bool { UserDefaults.standard.bool(forKey: "uiTesting") }
+    static var showHabitSetup: Bool { UserDefaults.standard.bool(forKey: "showHabitSetup") }
     #else
     static let useDemoData = false
     static let initialTab: AppTab? = nil
     static let showSettings = false
     static let expensesMode: ExpensesMode? = nil
     static let isUITesting = false
+    static let showHabitSetup = false
     #endif
 }

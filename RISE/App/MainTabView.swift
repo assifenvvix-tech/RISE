@@ -31,6 +31,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct MainTabView: View {
     @Bindable private var router = AppRouter.shared
     @State private var isShowingSettings = false
+    @State private var isShowingHabitDemo = false
 
     var body: some View {
         TabView(selection: $router.selectedTab) {
@@ -57,9 +58,15 @@ struct MainTabView: View {
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $isShowingHabitDemo) {
+            AddictionSetupView(preview: AddictionAnswers(
+                addiction: .alcohol, frequency: .severalPerWeek, duration: .oneToThreeYears, amount: 10_000, period: .week, mode: .reduce
+            ))
+        }
         .onAppear {
             if let tab = LaunchOptions.initialTab { router.selectedTab = tab }
             if LaunchOptions.showSettings { isShowingSettings = true }
+            if LaunchOptions.showHabitSetup { isShowingHabitDemo = true }
         }
     }
 }

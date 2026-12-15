@@ -5,6 +5,8 @@ struct AmountField: View {
     @Binding var text: String
     var prompt: String = "0"
     var font: Font = .system(size: 44, weight: .semibold, design: .rounded)
+    /// Ouvre le clavier dès l'apparition (saisie rapide d'une dépense).
+    var autoFocus = false
 
     @Environment(\.riseCurrency) private var currency
     @FocusState private var isFocused: Bool
@@ -29,6 +31,12 @@ struct AmountField: View {
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
+        .task {
+            guard autoFocus else { return }
+            // Petit délai : la feuille doit avoir fini d'apparaître pour que le clavier s'ouvre.
+            try? await Task.sleep(for: .milliseconds(450))
+            isFocused = true
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Montant")
     }

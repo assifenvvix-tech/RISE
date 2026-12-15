@@ -30,14 +30,22 @@ struct EntryEditorView: View {
     @State private var isConfirmingDelete = false
     @State private var didLoad = false
     @State private var errorMessage: String?
+    @State private var showsDetails = false
 
     private var isEditing: Bool { entry != nil }
+    /// Saisie rapide : montant, puis un toucher sur la catégorie enregistre l'opération.
+    private var isQuickEntry: Bool { entry == nil && !showsDetails }
     /// Seuls les dépenses et revenus se modifient ici ; l'épargne et les provisions ont leurs propres écrans.
     private var isKindEditable: Bool { entry == nil || entry?.kind == .expense || entry?.kind == .income }
 
     private var categoryKind: CategoryKind { kind == .income ? .income : .expense }
+    /// Catégories proposées, les plus utilisées en premier.
     private var visibleCategories: [BudgetCategory] {
-        categories.filter { $0.kind == categoryKind && $0.role != .savings }
+        CategoryOrdering.byUsage(
+            categories.filter { $0.kind == categoryKind && $0.role != .savings },
+            count: { $0.entries?.count ?? 0 },
+            sortOrder: \.sortOrder
+        )
     }
 
     private var amount: Int64? { MoneyFormatter.parse(amountText, currency: currency) }
@@ -62,14 +70,20 @@ struct EntryEditorView: View {
                 }
 
                 Section {
-                    AmountField(text: $amountText)
+                    AmountField(text: $amountText, autoFocus: entry == nil)
                         .padding(.vertical, RiseSpacing.s)
                 }
 
                 if isKindEditable {
-                    Section("Catégorie") {
-                        CategoryGrid(categories: visibleCategories, selection: $category)
+                    Section {
+                        CategoryGrid(categories: visibleCategories, selection: $category, onPick: pickCategory)
                             .listRowInsets(EdgeInsets(top: RiseSpacing.s, leading: RiseSpacing.s, bottom: RiseSpacing.s, trailing: RiseSpacing.s))
+                    } header: {
+                        Text("Catégorie")
+                    } footer: {
+                        if isQuickEntry {
+                            Text("Saisis le montant puis touche une catégorie : c'est enregistré.")
+                        }
                     }
                 } else if let entry {
                     Section {
@@ -88,11 +102,21 @@ struct EntryEditorView: View {
                     }
                 }
 
-                Section {
-                    TextField(kind == .income ? "Libellé (ex. salaire de décembre)" : "Libellé (ex. marché, plein d'essence)", text: $title)
-                    DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86_400 * 366))
-                    TextField("Note (facultatif)", text: $note, axis: .vertical)
-                        .lineLimit(1...4)
+                if showsDetails || isEditing {
+                    Section {
+                        TextField(kind == .income ? "Libellé (ex. salaire de décembre)" : "Libellé (ex. marché, plein d'essence)", text: $title)
+                        DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86_400 * 366))
+                        TextField("Note (facultatif)", text: $note, axis: .vertical)
+                            .lineLimit(1...4)
+                    }
+                } else {
+                    Section {
+                        Button {
+                            withAnimation { showsDetails = true }
+                        } label: {
+                            Label("Plus de détails (libellé, date, note)", systemImage: "plus.circle")
+                        }
+                    }
                 }
 
                 if isEditing {
@@ -145,6 +169,14 @@ struct EntryEditorView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    /// Toucher une catégorie : en saisie rapide, avec un montant, l'opération est enregistrée aussitôt.
+    /// Pour une catégorie d'addiction, l'effet sur le parcours s'affiche d'abord et l'enregistrement reste manuel.
+    private func pickCategory(_ picked: BudgetCategory) {
+        category = picked
+        guard isQuickEntry, let amount, amount > 0, !picked.role.isAddiction else { return }
+        attemptSave()
     }
 
     private var impactAddiction: AddictionKind {
@@ -292,6 +324,8 @@ private struct IdentifiedAlert: Identifiable {
 struct CategoryGrid: View {
     let categories: [BudgetCategory]
     @Binding var selection: BudgetCategory?
+    /// Appelé après chaque choix (la saisie rapide s'en sert pour enregistrer).
+    var onPick: (BudgetCategory) -> Void = { _ in }
 
     private let columns = [GridItem(.adaptive(minimum: 78), spacing: RiseSpacing.xs)]
 
@@ -302,6 +336,7 @@ struct CategoryGrid: View {
                 Button {
                     selection = category
                     Haptics.selection()
+                    onPick(category)
                 } label: {
                     VStack(spacing: 6) {
                         CategoryIcon(systemImage: category.symbolName, tint: category.color.color, size: 40)
@@ -324,5 +359,20 @@ struct CategoryGrid: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+    }
+}
+
+/// Ordre des catégories proposées à la saisie.
+enum CategoryOrdering {
+    /// Les plus utilisées d'abord ; à égalité, l'ordre défini dans les réglages.
+    static func byUsage<T>(_ items: [T], count: (T) -> Int, sortOrder: (T) -> Int) -> [T] {
+        items.enumerated()
+            .map { (offset: $0.offset, item: $0.element, uses: count($0.element), order: sortOrder($0.element)) }
+            .sorted { lhs, rhs in
+                if lhs.uses != rhs.uses { return lhs.uses > rhs.uses }
+                if lhs.order != rhs.order { return lhs.order < rhs.order }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.item)
     }
 }

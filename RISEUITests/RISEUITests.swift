@@ -80,15 +80,21 @@ final class RISEUITests: XCTestCase {
         XCTAssertTrue(amountText("761", "667").exists, "Le budget d'exemple (761 667) doit apparaître sur l'accueil")
     }
 
-    func testExpenseAppearsInHistoryBudgetAndHome() {
+    /// Saisie rapide depuis l'accueil : montant, puis un toucher sur la catégorie enregistre.
+    func testQuickExpenseFromHomeInThreeGestures() {
         launch()
-        addExpense("18500", category: "Alimentation")
+        app.buttons["Ajouter une dépense"].waitAndTap()
+        typeAmount("18500")
+        let category = button(containing: "Alimentation")
+        require(category, "Les catégories doivent rester visibles pendant la saisie")
+        category.waitAndTap()
 
+        require(app.staticTexts["Dernières opérations"], "La feuille de saisie doit se fermer après le choix de la catégorie")
+        XCTAssertTrue(amountText("18", "500").waitForExistence(timeout: 5), "La dépense doit apparaître sur l'accueil")
+
+        tab("Argent")
         require(amountText("18", "500"), "La dépense doit apparaître dans l'historique")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alimentation'")).firstMatch.exists)
-
-        tab("Accueil")
-        XCTAssertTrue(amountText("18", "500").waitForExistence(timeout: 5), "Le consommé de l'accueil doit inclure la dépense")
     }
 
     func testAlertThresholdOffersReflection() {

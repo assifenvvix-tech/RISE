@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Objectifs et provisions branchés sur SwiftData (section de l'onglet Argent).
 struct GoalsScreen: View {
+    var moneySection: Binding<MoneySection>? = nil
     @Query private var goals: [SavingsGoal]
     @Query private var provisions: [Provision]
 
@@ -14,6 +15,7 @@ struct GoalsScreen: View {
     var body: some View {
         GoalsView(
             snapshot: SnapshotBuilder().goals(goals: goals, provisions: provisions),
+            moneySection: moneySection,
             onSelectGoal: { id in selectedGoal = goals.first { $0.uuid == id } },
             onSelectProvision: { id in selectedProvision = provisions.first { $0.uuid == id } },
             onAddGoal: { isCreatingGoal = true },
@@ -29,6 +31,7 @@ struct GoalsScreen: View {
 /// Objectifs d'épargne et provisions.
 struct GoalsView: View {
     let snapshot: GoalsSnapshot
+    var moneySection: Binding<MoneySection>? = nil
     var onSelectGoal: (UUID) -> Void = { _ in }
     var onSelectProvision: (UUID) -> Void = { _ in }
     var onAddGoal: (() -> Void)? = nil
@@ -37,6 +40,7 @@ struct GoalsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RiseSpacing.m) {
+                if let moneySection { MoneySectionPicker(selection: moneySection) }
                 RiseCard(padding: RiseSpacing.l) {
                     VStack(alignment: .leading, spacing: RiseSpacing.xxs) {
                         Text("Épargne dans tes objectifs")

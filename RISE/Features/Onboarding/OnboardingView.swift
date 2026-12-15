@@ -76,14 +76,15 @@ struct OnboardingView: View {
                     .textContentType(.givenName)
                     .padding()
                     .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
-                HStack {
-                    Text("Ta monnaie").foregroundStyle(RiseColor.ink)
-                    Spacer()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Ta monnaie").font(.footnote).foregroundStyle(RiseColor.inkSecondary)
                     Picker("Monnaie", selection: $currencyCode) {
                         ForEach(Currency.all) { Text($0.name).tag($0.code) }
                     }
                     .pickerStyle(.menu)
+                    .labelsHidden()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
                 .padding(.vertical, RiseSpacing.xs)
                 .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))

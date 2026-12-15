@@ -19,6 +19,7 @@ enum ExpensesMode: String, CaseIterable, Identifiable {
 struct ExpensesScreen: View {
     @Binding var period: AnalysisPeriod
     @Binding var mode: ExpensesMode
+    var moneySection: Binding<MoneySection>? = nil
 
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \LedgerEntry.date, order: .reverse) private var entries: [LedgerEntry]
@@ -47,7 +48,7 @@ struct ExpensesScreen: View {
             onSelectBudget: { id in
                 budgetCategory = categories.first { $0.uuid == id }
             },
-            showsModePicker: false
+            moneySection: moneySection
         )
         .sheet(item: $editor) { target in
             switch target {
@@ -90,14 +91,16 @@ struct ExpensesView: View {
     var onSelectEntry: (UUID) -> Void = { _ in }
     var onDeleteEntry: (UUID) -> Void = { _ in }
     var onSelectBudget: (UUID) -> Void = { _ in }
-    /// Faux dans l'onglet Argent, qui affiche déjà son propre sélecteur.
-    var showsModePicker = true
+    /// Dans l'onglet Argent, le sélecteur des quatre rubriques remplace celui Opérations / Budgets.
+    var moneySection: Binding<MoneySection>? = nil
 
     var body: some View {
         List {
             Section {
                 VStack(spacing: RiseSpacing.m) {
-                    if showsModePicker {
+                    if let moneySection {
+                        MoneySectionPicker(selection: moneySection)
+                    } else {
                         Picker("Affichage", selection: $mode) {
                             ForEach(ExpensesMode.allCases) { Text($0.label).tag($0) }
                         }

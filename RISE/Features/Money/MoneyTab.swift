@@ -27,15 +27,6 @@ struct MoneyTab: View {
         NavigationStack {
             content
                 .navigationTitle("Argent")
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    Picker("Rubrique", selection: $section) {
-                        ForEach(MoneySection.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, RiseSpacing.m)
-                    .padding(.vertical, RiseSpacing.xs)
-                    .background(RiseColor.background)
-                }
         }
         .onChange(of: router.pending, initial: true) { _, _ in
             switch router.pending {
@@ -70,22 +61,34 @@ struct MoneyTab: View {
                 set: { section = $0 == .budgets ? .budgets : .operations }
             )
             if LaunchOptions.useDemoData {
-                ExpensesView(snapshot: DemoData.expenses, period: $expensesPeriod, mode: mode, showsModePicker: false)
+                ExpensesView(snapshot: DemoData.expenses, period: $expensesPeriod, mode: mode, moneySection: $section)
             } else {
-                ExpensesScreen(period: $expensesPeriod, mode: mode)
+                ExpensesScreen(period: $expensesPeriod, mode: mode, moneySection: $section)
             }
         case .goals:
             if LaunchOptions.useDemoData {
-                GoalsView(snapshot: DemoData.goals)
+                GoalsView(snapshot: DemoData.goals, moneySection: $section)
             } else {
-                GoalsScreen()
+                GoalsScreen(moneySection: $section)
             }
         case .review:
             if LaunchOptions.useDemoData {
-                AnalyticsView(snapshot: DemoData.analytics, period: $reviewPeriod)
+                AnalyticsView(snapshot: DemoData.analytics, period: $reviewPeriod, moneySection: $section)
             } else {
-                AnalyticsScreen(period: $reviewPeriod)
+                AnalyticsScreen(period: $reviewPeriod, moneySection: $section)
             }
         }
+    }
+}
+
+/// Sélecteur des rubriques d'Argent, affiché en tête de chaque rubrique sous le titre.
+struct MoneySectionPicker: View {
+    @Binding var selection: MoneySection
+
+    var body: some View {
+        Picker("Rubrique", selection: $selection) {
+            ForEach(MoneySection.allCases) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 }

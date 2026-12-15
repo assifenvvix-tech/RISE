@@ -4,6 +4,7 @@ import SwiftUI
 /// Bilan branché sur SwiftData (section de l'onglet Argent).
 struct AnalyticsScreen: View {
     @Binding var period: AnalysisPeriod
+    var moneySection: Binding<MoneySection>? = nil
 
     @Query private var entries: [LedgerEntry]
     @Query private var categories: [BudgetCategory]
@@ -13,7 +14,8 @@ struct AnalyticsScreen: View {
     var body: some View {
         AnalyticsView(
             snapshot: SnapshotBuilder().analytics(period: period, entries: entries, categories: categories, budgetLines: budgetLines, goals: goals),
-            period: $period
+            period: $period,
+            moneySection: moneySection
         )
     }
 }
@@ -22,11 +24,13 @@ struct AnalyticsScreen: View {
 struct AnalyticsView: View {
     let snapshot: AnalyticsSnapshot
     @Binding var period: AnalysisPeriod
+    var moneySection: Binding<MoneySection>? = nil
 
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RiseSpacing.m) {
+                if let moneySection { MoneySectionPicker(selection: moneySection) }
                 PeriodPicker(period: $period, granularities: [.month, .year])
 
                 if snapshot.isEmpty {

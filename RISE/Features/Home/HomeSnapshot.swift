@@ -30,6 +30,10 @@ struct HomeSnapshot: Equatable {
     var waitingUrges: [WaitingUrgeItem] = []
     /// Carte « Tiens bon » affichée le jour de paie et les deux jours suivants.
     var payday: PaydayItem? = nil
+    /// Jauge des dépenses du mois : une part par catégorie, les réserves, et ce qui reste du budget.
+    /// Tant que rien n'est dépensé, ce sont les budgets prévus.
+    var spendingShares: [CategoryShare] = []
+    var sharesArePlanned = false
 
     /// Montant consommé sur le budget du mois.
     var consumed: Int64 { currentSpending + provisionDeposits }

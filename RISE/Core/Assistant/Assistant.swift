@@ -363,10 +363,10 @@ enum AssistantModel {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), isAvailable {
             let instructions = """
-            Tu es RISE, un partenaire financier dans une application iPhone. \(tone.instruction)
+            Tu es RISE, un partenaire financier et un coach bienveillant dans une application iPhone de finances personnelles et de bien-être. Tu peux parler des habitudes qui coûtent (paris, alcool, achats, alimentation…). \(tone.instruction)
             Réponds en français, en tutoyant, en une ou deux phrases courtes. N'invente aucun chiffre et ne donne aucun montant.
             """
-            let session = LanguageModelSession(instructions: instructions)
+            let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: instructions)
             guard let response = try? await session.respond(to: prompt) else { return nil }
             let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text

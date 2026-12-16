@@ -25,6 +25,16 @@ struct BudgetSummaryCard: View {
                     color: snapshot.remaining < 0 ? RiseColor.critical : RiseColor.ink
                 )
 
+                if !snapshot.spendingShares.isEmpty {
+                    VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+                        Text(snapshot.sharesArePlanned ? "Mon budget prévu ce mois" : "Où part mon argent ce mois")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RiseColor.inkSecondary)
+                        CategoryBreakdownChart(shares: snapshot.spendingShares)
+                    }
+                    .padding(.vertical, RiseSpacing.xxs)
+                }
+
                 if snapshot.plannedBudget > 0 {
                     RiseProgressBar(value: snapshot.usageRatio, tint: RiseColor.usage(snapshot.usageRatio))
                         .padding(.vertical, RiseSpacing.xxs)

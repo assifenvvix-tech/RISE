@@ -326,3 +326,40 @@ struct UrgeToolboxTests {
         #expect(try context.fetchCount(FetchDescriptor<LedgerEntry>()) == 0)
     }
 }
+
+@Suite("Jauge des dépenses et coach")
+struct SpendingGaugeAndCoachTests {
+    @Test("Jauge : budgets prévus tant que rien n'est dépensé, puis dépenses par catégorie, réserves et « Il reste »")
+    func spendingShares() {
+        let builder = SnapshotBuilder()
+        let now = Date.now
+        let food = UUID(), transport = UUID(), unknown = UUID()
+        let month = builder.calendar.monthKey(for: now)
+        let lines = [BudgetLineValue(categoryID: food, amount: 150_000, startMonth: month), BudgetLineValue(categoryID: transport, amount: 50_000, startMonth: month)]
+        let names: [UUID: (name: String, color: CategoryColorToken)] = [food: ("Alimentation", .emerald), transport: ("Transport", .amber)]
+
+        let (planned, isPlanned) = builder.spendingShares(entries: [], budgetLines: lines, categories: names, provisionDeposits: 0, remaining: 200_000, now: now)
+        #expect(isPlanned)
+        #expect(planned.map(\.name) == ["Alimentation", "Transport"])
+
+        let entries = [
+            EntryValue(amount: 30_000, kind: .expense, date: now, categoryID: food),
+            EntryValue(amount: 5_000, kind: .expense, date: now, categoryID: unknown),
+        ]
+        let (spent, isPlannedNow) = builder.spendingShares(entries: entries, budgetLines: lines, categories: names, provisionDeposits: 20_000, remaining: 145_000, now: now)
+        #expect(!isPlannedNow)
+        #expect(spent.map(\.name) == ["Il reste", "Alimentation", "Mis de côté (réserves)", "Autres dépenses"])
+        #expect(spent.map(\.amount) == [145_000, 30_000, 20_000, 5_000])
+    }
+
+    @Test("Coach : la détresse est repérée avant d'appeler le modèle, et le secours propose un exercice")
+    func coachSafety() {
+        #expect(CoachSafety.isDistress("J'ai plus envie de vivre"))
+        #expect(!CoachSafety.isDistress("J'ai envie de parier ce soir"))
+        let context = CoachContext(addiction: .eating, name: "Grignotage", mode: .reduce, frequency: .daily, monthlyCost: 0, pastSpending: 0,
+                                   daysWithout: 3, longestStreak: 5, nextMilestone: 7, urgesTotal: 2, urgesOvercome: 1, avoidedAmount: 0,
+                                   weeklyLimit: nil, spentThisWeek: 0, riskiestSlot: nil, frequentMood: nil, goalName: nil, goalRemaining: nil)
+        #expect(CoachSafety.fallback(context: context, currency: .xof).contains("Un grand verre d'eau"))
+        #expect(CoachSafety.explain(CoachSafety.EmptyAnswer()).contains("Code"))
+    }
+}

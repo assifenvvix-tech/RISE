@@ -136,9 +136,52 @@ extension SnapshotBuilder {
                     return WaitingUrgeItem(id: urge.uuid, label: urge.label, amount: urge.amount, remindAt: remindAt, isDue: remindAt <= now)
                 }
         )
+        let knownCategories = Dictionary(
+            (entries.compactMap(\.category) + budgetLines.compactMap(\.category)).map { ($0.uuid, (name: $0.name, color: $0.color)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        (snapshot.spendingShares, snapshot.sharesArePlanned) = spendingShares(
+            entries: values, budgetLines: budgetLines.compactMap(\.value), categories: knownCategories, provisionDeposits: month.provisionDeposits,
+            remaining: month.plannedBudget - month.currentSpending - month.provisionDeposits, now: now
+        )
         snapshot.payday = paydayItem(day: payday, handled: paydayHandled, lifeGoal: lifeGoal, entries: values, now: now)
         return snapshot
     }
+
+    /// Parts de la jauge des dépenses : dépenses du mois par catégorie, réserves, puis « Il reste ».
+    /// Sans aucune dépense encore, la jauge montre les budgets prévus par catégorie.
+    func spendingShares(entries: [EntryValue], budgetLines: [BudgetLineValue], categories: [UUID: (name: String, color: CategoryColorToken)],
+                        provisionDeposits: Int64, remaining: Int64, now: Date = .now) -> ([CategoryShare], Bool) {
+        guard let interval = calendar.dateInterval(of: .month, for: now) else { return ([], false) }
+        let spent = calculator.spendingByCategory(entries, in: interval)
+        var shares: [CategoryShare] = []
+        var planned = false
+        if spent.isEmpty {
+            planned = true
+            let budgets = calculator.categoryBudgets(monthKey: calendar.monthKey(for: now), lines: budgetLines)
+            for (id, amount) in budgets {
+                guard let category = categories[id] else { continue }
+                shares.append(CategoryShare(id: id, name: category.name, color: category.color, amount: amount))
+            }
+        } else {
+            var others: Int64 = 0
+            for (id, amount) in spent {
+                if let category = categories[id] {
+                    shares.append(CategoryShare(id: id, name: category.name, color: category.color, amount: amount))
+                } else {
+                    others += amount
+                }
+            }
+            if others > 0 { shares.append(CategoryShare(id: Self.othersID, name: "Autres dépenses", color: .slate, amount: others)) }
+            if provisionDeposits > 0 { shares.append(CategoryShare(id: Self.reservesID, name: "Mis de côté (réserves)", color: .gold, amount: provisionDeposits)) }
+            if remaining > 0 { shares.append(CategoryShare(id: Self.remainingID, name: "Il reste", color: .emerald, amount: remaining)) }
+        }
+        return (shares.sorted { $0.amount > $1.amount }, planned)
+    }
+
+    static let othersID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
+    static let reservesID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A2")!
+    static let remainingID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!
 
     /// Carte du jour de paie : du jour de paie aux deux jours suivants, tant que la personne
     /// ne l'a pas traitée et n'a rien versé pour son rêve depuis.

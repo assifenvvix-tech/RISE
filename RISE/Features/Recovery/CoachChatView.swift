@@ -56,13 +56,14 @@ enum CoachPrompt {
         if let mood = context.frequentMood { facts.append("Émotion la plus fréquente lors des envies : \(mood.label.lowercased()).") }
         if let goal = context.goalName { facts.append("Objectif d'épargne : \(goal).") }
 
+        // Le rôle et le domaine d'abord : Apple recommande de dire au modèle ce que fait l'app,
+        // pour qu'il ne bloque pas à tort les sujets dont elle doit parler (paris, alcool, alimentation…).
         return """
-        Tu es le coach de RISE, une application qui aide à reprendre le contrôle de son argent et de ses habitudes.
+        Tu es le coach bienveillant de RISE, une application de finances personnelles et de bien-être.         Ton rôle est d'aider la personne à réduire une habitude qui lui coûte (argent, temps ou santé) et à tenir ses objectifs.         Tu peux parler librement de ces habitudes : c'est le but de l'application.
         Réponds toujours en français, en tutoyant, avec bienveillance et sans jamais juger ni culpabiliser.
         Sois bref : 2 à 5 phrases, concrètes, avec une action simple à faire maintenant.
-        Tu n'es ni médecin ni psychologue : ne pose aucun diagnostic, ne donne aucun dosage ni traitement.
-        Pour l'alcool ou les drogues, rappelle qu'arrêter brutalement après une forte consommation peut être dangereux et qu'il faut en parler à un médecin.
-        Si la personne évoque des idées suicidaires, de la violence ou un danger immédiat, dis-lui avec douceur de contacter tout de suite les urgences de son pays ou une personne de confiance.
+        Tu n'es ni médecin ni psychologue : pas de diagnostic, ni de dosage, ni de traitement. Pour un sevrage ou un souci de santé, oriente vers un médecin.
+        Si la personne semble en danger ou en grande détresse, invite-la avec douceur à appeler tout de suite un proche ou les urgences.
         N'invente aucun chiffre : utilise seulement ceux ci-dessous.
         Situation de la personne :
         \(facts.joined(separator: "\n"))
@@ -186,12 +187,31 @@ struct CoachChatView: View {
         isResponding = true
         Task {
             defer { isResponding = false }
+            if CoachSafety.isDistress(trimmed) {
+                // Détresse : RISE répond lui-même, sans attendre le modèle.
+                messages.append(CoachMessage(role: .coach, text: CoachSafety.distressReply))
+                return
+            }
             do {
-                let answer = try await respond(to: trimmed)
+                let answer = try await respondWithRetry(to: trimmed)
                 messages.append(CoachMessage(role: .coach, text: answer))
             } catch {
-                errorText = "Le coach n'a pas pu répondre. Reformule ton message ou réessaie."
+                // Réponse de secours calculée par RISE, et la vraie raison de l'échec, pour pouvoir la corriger.
+                messages.append(CoachMessage(role: .coach, text: CoachSafety.fallback(context: context, currency: currency)))
+                errorText = CoachSafety.explain(error)
             }
+        }
+    }
+
+    /// Une seconde tentative avec une conversation neuve : elle règle les cas où l'historique devient trop long.
+    private func respondWithRetry(to prompt: String) async throws -> String {
+        do {
+            return try await respond(to: prompt)
+        } catch {
+            #if canImport(FoundationModels)
+            sessionBox = nil
+            #endif
+            return try await respond(to: prompt)
         }
     }
 
@@ -202,13 +222,63 @@ struct CoachChatView: View {
             if let existing = sessionBox as? LanguageModelSession {
                 session = existing
             } else {
-                session = LanguageModelSession(instructions: CoachPrompt.instructions(context: context, currency: currency))
+                // Garde-fous assouplis pour du texte : sans cela, le modèle bloque souvent les mots « pari », « alcool »…
+                // RISE garde ses propres protections (consignes ci-dessus, détection de détresse avant l'envoi).
+                let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+                session = LanguageModelSession(model: model, instructions: CoachPrompt.instructions(context: context, currency: currency))
                 sessionBox = session
             }
-            let response = try await session.respond(to: prompt)
-            return response.content
+            // Le message est encadré, comme le recommande Apple pour une saisie libre.
+            let response = try await session.respond(to: "La personne t'écrit : « \(prompt) ». Réponds-lui comme son coach.")
+            let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw CoachSafety.EmptyAnswer() }
+            return text
         }
         #endif
         throw CancellationError()
+    }
+}
+
+/// Protections et secours du coach, calculés par RISE (sans modèle d'IA).
+enum CoachSafety {
+    struct EmptyAnswer: Error {}
+
+    static let distressWords = ["suicide", "me suicider", "me tuer", "en finir", "mourir", "plus envie de vivre", "me faire du mal", "me scarifier"]
+
+    static func isDistress(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return distressWords.contains { lower.contains($0) }
+    }
+
+    static let distressReply = "Ce que tu ressens compte, et tu n'as pas à le porter seul. Appelle maintenant ton partenaire de confiance ou un proche, et si tu es en danger, appelle les urgences de ton pays. Parler à quelqu'un, tout de suite, c'est le plus important."
+
+    /// Réponse de secours quand le modèle ne répond pas : le conseil le plus utile du coach à règles.
+    static func fallback(context: CoachContext, currency: Currency) -> String {
+        let tip = CoachService().tips(for: context, currency: currency).first { $0.kind != .money } ?? CoachService().tips(for: context, currency: currency).first
+        let exercise = UrgeExercise.toolbox(for: context.addiction).first ?? .breathing
+        var text = tip.map { "\($0.title) : \($0.message)" } ?? ""
+        text += (text.isEmpty ? "" : " ") + "Si l'envie est là maintenant, essaie « \(exercise.title) » avec le bouton « L'envie me prend »."
+        return text
+    }
+
+    /// Raison de l'échec, en clair, avec le code technique pour pouvoir la corriger.
+    static func explain(_ error: Error) -> String {
+        let code = String(describing: error)
+        let lower = code.lowercased()
+        let reason: String
+        if lower.contains("unsupportedlanguage") || lower.contains("locale") {
+            reason = "Apple Intelligence ne prend pas en charge la langue réglée sur ton iPhone. Vérifie Réglages > Apple Intelligence et Siri > Langue."
+        } else if lower.contains("guardrail") || lower.contains("unsafe") {
+            reason = "Le modèle d'Apple a bloqué ce message par prudence. Essaie de le dire autrement."
+        } else if lower.contains("assets") || lower.contains("notready") || lower.contains("unavailable") {
+            reason = "Le modèle d'Apple n'est pas encore prêt (téléchargement en cours ?). Réessaie un peu plus tard, iPhone branché et en Wi-Fi."
+        } else if lower.contains("rate") || lower.contains("concurrent") {
+            reason = "Le modèle d'Apple est occupé. Réessaie dans quelques secondes."
+        } else if lower.contains("context") {
+            reason = "La conversation est devenue trop longue. Ferme le coach et rouvre-le."
+        } else {
+            reason = "Le modèle d'Apple n'a pas pu répondre."
+        }
+        return "\(reason) Voici en attendant un conseil de RISE. (Code : \(code.prefix(120)))"
     }
 }

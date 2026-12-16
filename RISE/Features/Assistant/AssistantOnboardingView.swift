@@ -548,6 +548,7 @@ struct PlannedExpensesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: RiseSpacing.m) {
                     AssistantBubble(message: AssistantMessage(role: .rise, text: AssistantVoice.expensesQuestion))
+                    if !plan.isEmpty { chartCard }
                     rentCard
                     RiseCard {
                         VStack(spacing: RiseSpacing.s) {
@@ -571,6 +572,26 @@ struct PlannedExpensesView: View {
             footer
         }
         .background(RiseColor.background.ignoresSafeArea())
+    }
+
+    /// Diagramme : la part de chaque dépense prévue, et ce qui reste du revenu.
+    private var chartCard: some View {
+        let slices = plan.slices(income: income)
+        return ChartCard(title: "Mon mois en un coup d'œil", subtitle: income > 0 ? "Sur ton revenu de \(MoneyFormatter.string(income, currency: currency))" : nil) {
+            CategoryBreakdownChart(shares: slices.map { slice in
+                CategoryShare(id: Self.stableID(slice.name), name: slice.name, color: slice.color, amount: slice.amount)
+            })
+            .environment(\.riseCurrency, currency)
+            .animation(.snappy, value: slices)
+        }
+    }
+
+    /// Identifiant stable par nom, pour que le diagramme s'anime au lieu de se redessiner.
+    private static func stableID(_ name: String) -> UUID {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        for (index, byte) in name.utf8.enumerated() { bytes[index % 16] &+= byte &+ UInt8(truncatingIfNeeded: index) }
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     private var rentCard: some View {

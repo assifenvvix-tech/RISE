@@ -173,6 +173,20 @@ struct FullOnboardingTests {
         #expect(text.contains("dépasse"))
     }
 
+    @Test("Diagramme des dépenses : loyer, chaque dépense remplie, et ce qui reste du revenu")
+    func monthlyPlanSlices() {
+        var expenses = PlannedExpense.suggestions
+        expenses[0].amount = 150_000 // Alimentation
+        expenses.append(PlannedExpense(name: "Alimentation", symbol: "tag", amount: 10_000, isCustom: true))
+        let plan = MonthlyPlan(rent: 100_000, rentPaidYearly: true, expenses: expenses)
+        let slices = plan.slices(income: 500_000)
+        #expect(slices.map(\.name) == ["Loyer (réserve)", "Alimentation", "Il reste"])
+        #expect(slices.map(\.amount) == [100_000, 160_000, 240_000])
+        #expect(slices.map(\.color) == [.gold, .emerald, .emerald])
+        #expect(plan.slices(income: 200_000).map(\.name) == ["Loyer (réserve)", "Alimentation"], "Pas de part « Il reste » quand le plan dépasse le revenu")
+        #expect(plan.slices(income: 0).count == 2)
+    }
+
     @Test("Les dépenses prévues deviennent les budgets du mois ; le loyer annuel devient une réserve automatique")
     @MainActor
     func applyMonthlyPlan() throws {

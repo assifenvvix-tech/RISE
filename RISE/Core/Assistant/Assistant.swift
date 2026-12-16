@@ -214,6 +214,39 @@ struct MonthlyPlan: Equatable, Sendable {
     }
 
     var isEmpty: Bool { rent == 0 && filledExpenses.isEmpty }
+
+    /// Une part du diagramme : une dépense prévue, le loyer, ou ce qui reste du revenu.
+    struct Slice: Identifiable, Equatable, Sendable {
+        var id: String { name }
+        var name: String
+        var color: CategoryColorToken
+        var amount: Int64
+    }
+
+    /// Parts du diagramme des dépenses prévues. « Il reste » est ajouté quand le revenu est connu et le couvre.
+    func slices(income: Int64) -> [Slice] {
+        var result: [Slice] = []
+        if rent > 0 { result.append(Slice(name: rentPaidYearly ? "Loyer (réserve)" : "Loyer", color: .gold, amount: rent)) }
+        for expense in filledExpenses {
+            let name = expense.name.isEmpty ? "Autre dépense" : expense.name
+            // Deux lignes du même nom sont regroupées.
+            if let index = result.firstIndex(where: { $0.name == name }) {
+                result[index].amount += expense.amount
+            } else {
+                result.append(Slice(name: name, color: Self.color(for: name), amount: expense.amount))
+            }
+        }
+        if let left = remaining(income: income), left > 0 {
+            result.append(Slice(name: "Il reste", color: .emerald, amount: left))
+        }
+        return result
+    }
+
+    /// Couleur de la catégorie correspondante, sinon gris.
+    static func color(for name: String) -> CategoryColorToken {
+        if name == PlannedExpense.familyCategory { return .coral }
+        return SeedDataService.expenseCategories.first { $0.name == name }?.color ?? .slate
+    }
 }
 
 /// Phrases de RISE, selon le ton choisi.

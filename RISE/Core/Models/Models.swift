@@ -294,8 +294,18 @@ final class RecoveryPlan {
     /// Total estimé déjà dépensé avant de commencer, corrigeable par l'utilisateur.
     var estimatedPastSpending: Int64 = 0
 
-    /// Catégorie de dépenses qui porte les consommations de cette addiction.
+    /// Catégorie de dépenses qui porte les consommations de cette addiction (aucune pour les habitudes sans argent).
     var category: BudgetCategory?
+
+    /// Ajouts 1.4 : l'objectif propre à l'habitude (ex. « Retrouver mon énergie ») et sa photo.
+    var goalTitle: String = ""
+    @Attribute(.externalStorage) var goalPhotoData: Data?
+    /// Moment où l'envie arrive le plus (habitudes sans argent, question 3).
+    var riskMomentRaw: String = ""
+    /// Activités de remplacement choisies par la personne, une par ligne.
+    var replacementActivities: String = ""
+    /// Plan « si… alors… » préparé à l'avance.
+    var ifThenPlan: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \UrgeLog.plan)
     var urges: [UrgeLog]? = []
@@ -339,6 +349,17 @@ final class RecoveryPlan {
     var duration: UsageDuration? {
         get { UsageDuration(rawValue: durationRaw) }
         set { durationRaw = newValue?.rawValue ?? "" }
+    }
+
+    var riskMoment: DayPart? {
+        get { DayPart(rawValue: riskMomentRaw) }
+        set { riskMomentRaw = newValue?.rawValue ?? "" }
+    }
+
+    /// Activités de remplacement, ou celles proposées par défaut pour l'habitude.
+    var replacementList: [String] {
+        let own = replacementActivities.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return own.isEmpty ? UrgeExercise.defaultReplacements(for: addiction) : own
     }
 
     /// Nom affiché : le nom libre pour « Autre », sinon le nom de l'addiction.
@@ -403,6 +424,10 @@ final class UrgeLog {
     var note: String = ""
     /// Addiction concernée (nil pour les envies notées avant le suivi multi-addictions).
     var plan: RecoveryPlan?
+    /// Exercice fait pendant l'envie (voir UrgeExercise), vide avant la 1.4.
+    var exerciseRaw: String = ""
+    /// L'exercice a-t-il aidé ? 1 oui, -1 non, 0 pas répondu.
+    var exerciseHelped: Int = 0
 
     init(date: Date = .now, intensity: Int, mood: Mood, trigger: String = "", pauseCompleted: Bool, alternative: String = "", outcome: UrgeOutcome, avoidedAmount: Int64, note: String = "") {
         self.uuid = UUID()

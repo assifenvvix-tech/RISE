@@ -54,6 +54,8 @@ private struct HomeScreen: View {
     @State private var isAddingEntry = false
     @State private var isTellingDream = false
     @State private var isTalkingSpending = false
+    @State private var isChoosingUrge = false
+    @State private var urgePlan: RecoveryPlan?
     @State private var waitingToDecide: SpendingUrge?
 
     var body: some View {
@@ -72,7 +74,8 @@ private struct HomeScreen: View {
             onAddEntry: { isAddingEntry = true },
             onOpen: onOpen,
             onTellDream: { isTellingDream = true },
-            onSpendingUrge: { isTalkingSpending = true },
+            // Sans habitude suivie, l'envie est une envie de dépenser : on va droit à la discussion.
+            onSpendingUrge: { if plans.isEmpty { isTalkingSpending = true } else { isChoosingUrge = true } },
             onDecideWaiting: { id in waitingToDecide = spendingUrges.first { $0.uuid == id } },
             onPaydayPutAside: { item, amount in
                 if let goal = goals.first(where: { $0.isLifeGoal && !$0.isArchived }) {
@@ -94,6 +97,15 @@ private struct HomeScreen: View {
         .sheet(isPresented: $isTalkingSpending) {
             SpendingUrgeView()
         }
+        .confirmationDialog("L'envie me prend…", isPresented: $isChoosingUrge, titleVisibility: .visible) {
+            Button("…de dépenser") { isTalkingSpending = true }
+            ForEach(plans) { plan in
+                Button(plan.addiction == .other ? "…de craquer (\(plan.displayName))" : "…" + plan.addiction.urgeChoice.dropFirst("L'envie me prend ".count)) { urgePlan = plan }
+            }
+        }
+        .fullScreenCover(item: $urgePlan) { plan in
+            UrgeFlowView(plan: plan)
+        }
         .sheet(item: $waitingToDecide) { urge in
             SpendingUrgeView(existing: urge)
         }
@@ -108,7 +120,7 @@ struct HomeView: View {
     var onOpen: (AppRoute) -> Void = { _ in }
     /// Ouvre la conversation avec RISE pour confier son rêve (personnes inscrites avant la 1.3).
     var onTellDream: (() -> Void)? = nil
-    /// Ouvre « J'ai envie de dépenser ».
+    /// Ouvre « L'envie me prend » : la discussion sur une dépense, ou le mode SOS d'une habitude.
     var onSpendingUrge: (() -> Void)? = nil
     /// Ouvre une envie mise en attente pour la trancher.
     var onDecideWaiting: (UUID) -> Void = { _ in }
@@ -196,7 +208,7 @@ struct HomeView: View {
             HStack(spacing: RiseSpacing.s) {
                 if let onSpendingUrge {
                     Button(action: onSpendingUrge) {
-                        Label("J'ai envie de dépenser", systemImage: "bubble.left.and.bubble.right.fill")
+                        Label("L'envie me prend", systemImage: "hand.raised.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.risePrimary)

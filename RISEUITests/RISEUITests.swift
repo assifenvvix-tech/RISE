@@ -151,7 +151,8 @@ final class RISEUITests: XCTestCase {
     /// « J'ai envie de dépenser » : RISE comprend la phrase, on renonce, la victoire apparaît sur l'accueil.
     func testSpendingUrgeRenouncedBecomesVictory() {
         launch()
-        app.buttons["J'ai envie de dépenser"].waitAndTap()
+        // Sans habitude suivie, « L'envie me prend » ouvre directement la discussion sur la dépense.
+        app.buttons["L'envie me prend"].waitAndTap()
         let field = app.textFields["Mon envie"].firstMatch
         field.waitAndTap()
         app.typeText("Sortie ce soir 25000")
@@ -224,20 +225,50 @@ final class RISEUITests: XCTestCase {
         setUpHabit("Alcool", amount: "10000")
         // 10 000 par semaine = 43 334 par mois ; 1 à 3 ans retenus comme 24 mois = 1 040 000.
         require(amountText("1", "040"), "Le montant déjà dépensé doit apparaître dans Recovery")
-        require(button(containing: "J'ai envie de boire"), "Le vocabulaire doit s'adapter à l'addiction")
+        require(button(containing: "L'envie me prend de boire"), "Le vocabulaire doit s'adapter à l'addiction")
     }
 
     func testUrgeResistedIsCounted() {
         launch()
         setUpHabit("Paris sportifs", amount: "5000")
-        button(containing: "J'ai envie de parier").waitAndTap()
-        // Deux gestes : passer la pause, puis « J'ai tenu bon ».
-        app.buttons["Je me sens prêt à continuer"].waitAndTap()
+        button(containing: "L'envie me prend de parier").waitAndTap()
+        // Mode SOS : un exercice proposé, la boîte à outils, puis « L'envie est passée ».
+        require(app.staticTexts["Si tu cèdes maintenant"], "Les conséquences doivent être rappelées")
+        require(button(containing: "Commencer :"), "Un exercice doit être proposé en premier")
+        button(containing: "L'envie est passée").waitAndTap()
         button(containing: "J'ai tenu bon").waitAndTap()
         XCTAssertTrue(app.staticTexts["Bravo, tu as tenu bon."].waitForExistence(timeout: 5))
         app.buttons["Fermer"].firstMatch.waitAndTap()
 
         XCTAssertTrue(app.staticTexts["1 sur 1"].waitForExistence(timeout: 5), "L'envie surmontée doit être comptée")
+    }
+
+    /// Habitude sans argent : pas de montant au questionnaire, un exercice de la boîte à outils, et une rechute sans honte.
+    func testEatingHabitToolboxAndRelapse() {
+        launch()
+        tab("Recovery")
+        app.buttons["Choisir une habitude"].waitAndTap()
+        button(containing: "Grignotage").waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Tous les jours"].waitAndTap()
+        app.buttons["6 mois à 1 an"].waitAndTap()
+        app.buttons["Nuit"].waitAndTap()
+        app.buttons["Réduire"].waitAndTap()
+        XCTAssertFalse(app.textFields["Montant dépensé"].exists, "Pas de montant pour l'alimentation")
+        app.buttons["Mieux dormir"].waitAndTap()
+        app.buttons["Continuer"].waitAndTap()
+        app.buttons["Commencer mon parcours"].waitAndTap()
+
+        button(containing: "L'envie me prend de manger").waitAndTap()
+        button(containing: "Un grand verre d'eau").waitAndTap()
+        app.buttons["Démarrer"].waitAndTap()
+        button(containing: "L'envie est retombée").waitAndTap()
+        app.buttons["Oui, ça m'a aidé"].waitAndTap()
+        button(containing: "J'ai mangé").waitAndTap()
+        app.buttons["Enregistrer"].waitAndTap()
+        require(app.staticTexts["Ajustons ton plan"], "Une rechute doit proposer d'ajuster le plan, sans juger")
+        app.buttons["Fermer"].firstMatch.waitAndTap()
+        require(app.staticTexts["Sans craquer sur le régime"], "Le compteur doit parler d'alimentation")
     }
 
     func testHomeBudgetCardOpensBudgets() {

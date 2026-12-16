@@ -10,8 +10,14 @@ extension SnapshotBuilder {
 
     /// Dépenses d'une addiction (« mises » pour les paris) : celles de la catégorie de la fiche.
     /// Sans fiche, ce sont les dépenses de la catégorie « Paris sportifs » d'origine.
-    func bets(from entries: [LedgerEntry], plan: RecoveryPlan? = nil) -> [BetValue] {
-        entries
+    /// Pour les habitudes sans argent (procrastination, alimentation), ce sont les envies où l'on a craqué.
+    func bets(from entries: [LedgerEntry], plan: RecoveryPlan? = nil, urges: [UrgeLog] = []) -> [BetValue] {
+        if let plan, !plan.addiction.isFinancial {
+            return urges
+                .filter { $0.plan?.uuid == plan.uuid && $0.outcome == .bet }
+                .map { BetValue(date: $0.date, amount: 0) }
+        }
+        return entries
             .filter { entry in
                 guard entry.kind == .expense, let category = entry.category else { return false }
                 if let planCategory = plan?.category { return category.uuid == planCategory.uuid }
@@ -79,7 +85,7 @@ extension SnapshotBuilder {
         let month = calculator.monthSummary(month: now, entries: values, lines: budgetLines.compactMap(\.value), provisions: activeProvisions.map(\.value))
         let goalsInitial = goals.reduce(0) { $0 + $1.initialAmount }
 
-        let betValues = bets(from: entries, plan: plan)
+        let betValues = bets(from: entries, plan: plan, urges: urges)
         let urgeValues = self.urges(urges, for: plan).map(\.value)
         var recovery: RecoverySummary?
         if let start = recoveryStart(plan: plan, bets: betValues, urges: urgeValues) {

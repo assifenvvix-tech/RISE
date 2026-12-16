@@ -142,7 +142,147 @@ struct CoachService {
         case .shopping: "Attends 48 heures avant tout achat non prévu, et supprime tes cartes enregistrées dans les sites marchands."
         case .gaming: "Fixe une heure de fin avant de commencer à jouer, et retire ton moyen de paiement du compte de jeu."
         case .drugs: "Éloigne-toi des lieux et des personnes associés à la consommation, et parle à un professionnel de santé : l'accompagnement fait la différence."
+        case .procrastination: "Prépare ce soir la première petite action de demain, et commence par elle avant d'ouvrir ton téléphone."
+        case .eating: "Mange à heures régulières : sauter un repas prépare souvent le grignotage du soir. Garde à portée de main ce qui t'aide (eau, thé, fruit)."
         case .other: days < 7 ? "Les premiers jours sont les plus durs. Note chaque envie dans RISE : comprendre ce qui la déclenche, c'est déjà reprendre la main." : "Continue à noter tes envies : RISE repère tes moments à risque et adapte ses conseils."
         }
+    }
+}
+
+/// Exercices de la boîte à outils « L'envie me prend ». Tous reposent sur des méthodes reconnues :
+/// pleine conscience (surfer sur l'envie, ancrage), thérapies cognitives et comportementales
+/// (balance, plan « si… alors… », journal des déclencheurs), activation comportementale (activités, défi physique).
+enum UrgeExercise: String, CaseIterable, Identifiable, Sendable {
+    case urgeSurfing, breathing, grounding, physicalChallenge, futureLetter, prosCons, replacement, ifThen
+    case triggerJournal, callPartner, wait24h, fiveMinutes, splitTask, pomodoro, glassOfWater, wait10, hungerCheck
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .urgeSurfing: "Surfer sur l'envie"
+        case .breathing: "Respirer 2 minutes"
+        case .grounding: "Ancrage 5-4-3-2-1"
+        case .physicalChallenge: "Défi physique"
+        case .futureLetter: "Lettre à mon moi futur"
+        case .prosCons: "La balance pour et contre"
+        case .replacement: "Faire autre chose"
+        case .ifThen: "Mon plan « si… alors… »"
+        case .triggerJournal: "Noter le déclencheur"
+        case .callPartner: "Appeler mon partenaire"
+        case .wait24h: "Attendre 24 h"
+        case .fiveMinutes: "Juste 5 minutes"
+        case .splitTask: "Découper la tâche"
+        case .pomodoro: "Pomodoro 25 minutes"
+        case .glassOfWater: "Un grand verre d'eau"
+        case .wait10: "Attendre 10 minutes"
+        case .hungerCheck: "Vraie faim ou faim émotionnelle ?"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .urgeSurfing: "Une envie monte, atteint un sommet, puis redescend en 15 à 20 minutes. Observe-la sans lui obéir."
+        case .breathing: "Inspire 4 secondes, souffle 6 secondes. Le cœur ralentit, l'envie aussi."
+        case .grounding: "Reviens dans l'instant avec tes 5 sens : ce que tu vois, touches, entends, sens et goûtes."
+        case .physicalChallenge: "Bouge 2 minutes : l'effort fait baisser la tension et l'envie."
+        case .futureLetter: "Écris à toi dans un an : ce que tu veux qu'il ait réussi grâce à ce soir."
+        case .prosCons: "Pose sur la balance ce que l'envie t'apporte maintenant, et ce qu'elle te coûte ensuite."
+        case .replacement: "Choisis une activité de ta liste et fais-la tout de suite."
+        case .ifThen: "Relis ce que tu as prévu de faire dans ce cas précis, et applique-le."
+        case .triggerJournal: "Note ce qui a déclenché l'envie : comprendre, c'est déjà reprendre la main."
+        case .callPartner: "Une voix amie fait souvent tomber l'envie en quelques minutes."
+        case .wait24h: "Parle de la dépense avec RISE et décide demain, à tête reposée."
+        case .fiveMinutes: "Commence la tâche pendant 5 minutes seulement. Le plus dur, c'est de démarrer."
+        case .splitTask: "Coupe ta tâche en 3 petits morceaux, et fais le premier."
+        case .pomodoro: "25 minutes de travail sans téléphone, puis 5 minutes de pause."
+        case .glassOfWater: "La soif se fait souvent passer pour de la faim. Bois, puis attends 2 minutes."
+        case .wait10: "Attends 10 minutes en faisant autre chose : si c'est une envie, elle baisse."
+        case .hungerCheck: "4 questions pour savoir si ton corps a faim, ou si c'est une émotion."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .urgeSurfing: "water.waves"
+        case .breathing: "wind"
+        case .grounding: "hand.raised.fingers.spread"
+        case .physicalChallenge: "figure.run"
+        case .futureLetter: "envelope.open"
+        case .prosCons: "scalemass"
+        case .replacement: "sparkles"
+        case .ifThen: "arrow.triangle.branch"
+        case .triggerJournal: "book.closed"
+        case .callPartner: "phone.fill"
+        case .wait24h: "clock.arrow.circlepath"
+        case .fiveMinutes: "5.circle"
+        case .splitTask: "square.split.2x2"
+        case .pomodoro: "timer"
+        case .glassOfWater: "drop.fill"
+        case .wait10: "hourglass"
+        case .hungerCheck: "questionmark.circle"
+        }
+    }
+
+    /// Durée du minuteur, en secondes (nil pour les exercices sans minuteur).
+    var timerSeconds: Int? {
+        switch self {
+        case .urgeSurfing: 15 * 60
+        case .breathing, .physicalChallenge, .glassOfWater: 2 * 60
+        case .fiveMinutes: 5 * 60
+        case .pomodoro: 25 * 60
+        case .wait10: 10 * 60
+        default: nil
+        }
+    }
+
+    /// Exercices proposés pour une habitude.
+    static func toolbox(for addiction: AddictionKind) -> [UrgeExercise] {
+        let common: [UrgeExercise] = [.urgeSurfing, .breathing, .grounding, .physicalChallenge, .replacement, .futureLetter, .prosCons, .ifThen, .triggerJournal, .callPartner]
+        switch addiction {
+        case .procrastination:
+            return [.fiveMinutes, .splitTask, .pomodoro, .ifThen, .futureLetter, .prosCons, .breathing, .physicalChallenge, .triggerJournal, .callPartner]
+        case .eating:
+            return [.glassOfWater, .hungerCheck, .wait10, .urgeSurfing, .replacement, .breathing, .grounding, .ifThen, .triggerJournal, .futureLetter, .callPartner]
+        case .shopping, .sportsBetting, .gambling, .gaming:
+            return common + [.wait24h]
+        default:
+            return common
+        }
+    }
+
+    /// Activités de remplacement proposées tant que la personne n'a pas fait sa propre liste.
+    static func defaultReplacements(for addiction: AddictionKind) -> [String] {
+        switch addiction {
+        case .eating: ["Boire un thé ou une tisane", "Me brosser les dents", "Sortir marcher 10 minutes", "Appeler quelqu'un", "Prendre une douche", "Aller me coucher"]
+        case .procrastination: ["Ranger mon bureau 2 minutes", "Mettre mon téléphone dans une autre pièce", "Écrire la première phrase", "Ouvrir le bon fichier"]
+        default: ["Marcher 10 minutes", "Appeler un proche", "Faire quelques pompes", "Écouter de la musique", "Prendre une douche", "Regarder la photo de mon rêve"]
+        }
+    }
+}
+
+/// Choix de l'exercice à proposer en premier. RISE calcule, sans IA : d'abord ce qui a déjà aidé la personne,
+/// puis ce qui convient le mieux à l'habitude et au moment (pas de défi physique en pleine nuit, par exemple).
+enum ExerciseRecommender {
+    struct Past: Equatable, Sendable {
+        var exercise: UrgeExercise
+        var helped: Int
+    }
+
+    static func ordered(for addiction: AddictionKind, at moment: DayPart, history: [Past]) -> [UrgeExercise] {
+        var base = UrgeExercise.toolbox(for: addiction)
+        if moment == .night {
+            // La nuit : des exercices calmes en premier, le défi physique et le pomodoro en fin de liste.
+            let calm: [UrgeExercise] = [.breathing, .grounding, .urgeSurfing]
+            base = base.filter { calm.contains($0) } + base.filter { !calm.contains($0) && $0 != .physicalChallenge && $0 != .pomodoro }
+                + base.filter { $0 == .physicalChallenge || $0 == .pomodoro }
+        }
+        // Score : +1 quand l'exercice a aidé, -1 quand il n'a pas aidé. Les exercices qui ont aidé passent devant.
+        var score: [UrgeExercise: Int] = [:]
+        for item in history { score[item.exercise, default: 0] += item.helped }
+        let helpful = base.filter { (score[$0] ?? 0) > 0 }.sorted { (score[$0] ?? 0) > (score[$1] ?? 0) }
+        let neutral = base.filter { (score[$0] ?? 0) == 0 }
+        let unhelpful = base.filter { (score[$0] ?? 0) < 0 }
+        return helpful + neutral + unhelpful
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 extension SnapshotBuilder {
     func recovery(entries: [LedgerEntry], urges allUrges: [UrgeLog], plan: RecoveryPlan?, now: Date = .now) -> RecoverySnapshot {
-        let betValues = bets(from: entries, plan: plan)
+        let betValues = bets(from: entries, plan: plan, urges: allUrges)
         let urges = self.urges(allUrges, for: plan)
         let urgeValues = urges.map(\.value)
         let addiction = plan?.addiction ?? .sportsBetting
@@ -17,6 +17,10 @@ extension SnapshotBuilder {
 
         var events: [RecoveryEvent] = []
         for urge in urges {
+            if urge.outcome == .bet, let plan, !plan.addiction.isFinancial {
+                events.append(RecoveryEvent(id: urge.uuid, date: urge.date, kind: .bet, title: "Reprise du parcours",
+                                            detail: "\(plan.addiction.gaveInLabel). Le compteur repart, ta meilleure série reste."))
+            }
             if urge.outcome == .resisted {
                 var detail = urge.alternative.isEmpty ? "Tu as laissé passer l'envie." : "\(urge.alternative)."
                 if urge.avoidedAmount > 0 { detail += " \(MoneyFormatter.string(urge.avoidedAmount, currency: currency)) gardés." }
@@ -24,7 +28,8 @@ extension SnapshotBuilder {
             }
         }
         let planCategoryID = plan?.category?.uuid
-        for entry in entries where entry.kind == .expense
+        let tracksMoney = plan?.addiction.isFinancial ?? true
+        for entry in entries where tracksMoney && entry.kind == .expense
             && (planCategoryID.map { entry.category?.uuid == $0 } ?? (entry.category?.role == .betting)) {
             events.append(RecoveryEvent(
                 id: entry.uuid, date: entry.date, kind: .bet, title: "Reprise du parcours",
@@ -116,7 +121,7 @@ extension SnapshotBuilder {
             avoidedAmount: snapshot.summary.avoidedAmount,
             weeklyLimit: snapshot.weeklyLimit,
             spentThisWeek: snapshot.betSpendingThisWeek,
-            riskiestSlot: stats.vulnerability(bets: bets(from: entries, plan: plan), urges: urges.map(\.value)).first,
+            riskiestSlot: stats.vulnerability(bets: bets(from: entries, plan: plan, urges: urges), urges: urges.map(\.value)).first,
             frequentMood: frequentMood,
             goalName: goal?.name,
             goalRemaining: goal.map { $0.targetAmount - goalSaved($0) }

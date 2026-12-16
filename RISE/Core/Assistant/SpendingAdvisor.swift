@@ -196,6 +196,7 @@ enum SpendingVoice {
         case .shopping: "Un achat d'impulsion fait plaisir quelques heures ; ton rêve, lui, compte pour toute une vie."
         case .gaming: "Les achats dans les jeux sont pensés pour se répéter sans fin."
         case .drugs: "Ta santé et ta sécurité passent avant tout. Si c'est difficile, parles-en à un médecin ou à une personne de confiance."
+        case .procrastination, .eating: addiction.consequences(at: .afternoon).first ?? ""
         case .other: "Cette habitude te coûte déjà cher. Chaque envie surmontée te rend plus fort."
         }
     }

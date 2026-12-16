@@ -10,9 +10,13 @@ struct AddictionAnswers: Equatable {
     var amount: Int64 = 0
     var period: SpendingPeriod = .week
     var mode: RecoveryMode?
+    /// Habitudes sans argent : le moment à risque remplace le montant, et un objectif personnel s'ajoute.
+    var moment: DayPart?
+    var goalTitle: String = ""
+    var goalPhotoData: Data?
 
     var isComplete: Bool {
-        frequency != nil && duration != nil && amount > 0 && mode != nil
+        frequency != nil && duration != nil && (addiction.isFinancial ? amount > 0 : moment != nil) && mode != nil
             && (addiction != .other || !customName.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
@@ -22,7 +26,8 @@ struct AddictionAnswers: Equatable {
         if addiction == .other && customName.trimmingCharacters(in: .whitespaces).isEmpty { missing.append("le nom de l'habitude") }
         if frequency == nil { missing.append("la fréquence (question 1)") }
         if duration == nil { missing.append("la durée (question 2)") }
-        if amount <= 0 { missing.append("le montant (question 3)") }
+        if addiction.isFinancial && amount <= 0 { missing.append("le montant (question 3)") }
+        if !addiction.isFinancial && moment == nil { missing.append("le moment (question 3)") }
         if mode == nil { missing.append("ton objectif (question 4)") }
         return missing
     }
@@ -82,8 +87,12 @@ enum RecoveryActions {
         plan.duration = answers.duration
         plan.spendingAmount = answers.amount
         plan.spendingPeriod = answers.period
-        plan.estimatedPastSpending = answers.pastSpending
-        plan.category = try category(for: answers.addiction, customName: plan.customName, in: context)
+        plan.estimatedPastSpending = answers.addiction.isFinancial ? answers.pastSpending : 0
+        plan.riskMoment = answers.moment
+        plan.goalTitle = answers.goalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        plan.goalPhotoData = answers.goalPhotoData
+        // Pas de catégorie de dépenses pour la procrastination ou l'alimentation : on y suit des envies, pas de l'argent.
+        plan.category = answers.addiction.isFinancial ? try category(for: answers.addiction, customName: plan.customName, in: context) : nil
         context.insert(plan)
         try context.save()
         return plan
@@ -107,7 +116,7 @@ enum RecoveryActions {
             context.insert(plan)
             plans.insert(plan, at: 0)
         }
-        for plan in plans where plan.category == nil {
+        for plan in plans where plan.category == nil && plan.addiction.isFinancial {
             plan.category = try category(for: plan.addiction, customName: plan.customName, in: context)
         }
         if let target = plans.first(where: { $0.addiction == .sportsBetting }) {

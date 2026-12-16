@@ -100,7 +100,7 @@ private struct RecoveryScreen: View {
         .navigationDestination(item: $tool) { tool in
             switch tool {
             case .history:
-                RecoveryHistoryView(events: snapshot.events, bets: builder.bets(from: entries, plan: plan), urges: builder.urges(urges, for: plan).map(\.value))
+                RecoveryHistoryView(events: snapshot.events, bets: builder.bets(from: entries, plan: plan, urges: urges), urges: builder.urges(urges, for: plan).map(\.value))
             case .plan, .addHabit, .coach:
                 EmptyView()
             }
@@ -134,17 +134,19 @@ struct RecoveryView: View {
                     streakCard
 
                     Button(action: onUrge) {
-                        Label(snapshot.addiction.urgeButton, systemImage: "hand.raised.fill")
+                        Label(snapshot.addiction.urgeChoice, systemImage: "hand.raised.fill")
                     }
                     .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.recovery))
-                    .accessibilityHint("Ouvre une pause guidée pour traverser l'envie")
+                    .accessibilityHint("Ouvre le mode SOS et la boîte à outils pour traverser l'envie")
                 }
 
                 if hasPlan {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: RiseSpacing.s), GridItem(.flexible())], spacing: RiseSpacing.s) {
                     metricTile(title: "Envies surmontées", value: "\(snapshot.summary.urgesOvercome) sur \(snapshot.urgesTotal)", systemImage: "hand.raised")
-                    metricTile(title: "Argent gardé", value: MoneyFormatter.string(snapshot.summary.avoidedAmount, currency: currency), systemImage: "leaf")
-                    metricTile(title: "\(snapshot.addiction.spendingNoun) ce mois", value: MoneyFormatter.string(snapshot.summary.betSpendingThisMonth, currency: currency), systemImage: snapshot.addiction.symbol)
+                    if snapshot.addiction.isFinancial {
+                        metricTile(title: "Argent gardé", value: MoneyFormatter.string(snapshot.summary.avoidedAmount, currency: currency), systemImage: "leaf")
+                        metricTile(title: "\(snapshot.addiction.spendingNoun) ce mois", value: MoneyFormatter.string(snapshot.summary.betSpendingThisMonth, currency: currency), systemImage: snapshot.addiction.symbol)
+                    }
                     metricTile(title: "Plus longue série", value: "\(snapshot.longestStreak) jours", systemImage: "flame")
                 }
 
@@ -287,8 +289,10 @@ struct RecoveryView: View {
             SectionHeader(title: "Outils")
             RiseCard(padding: 0) {
                 VStack(spacing: 0) {
-                    toolRow("Noter un écart", systemImage: "plus.circle", action: onLogBet)
-                    Divider().padding(.leading, 56)
+                    if snapshot.addiction.isFinancial {
+                        toolRow("Noter un écart", systemImage: "plus.circle", action: onLogBet)
+                        Divider().padding(.leading, 56)
+                    }
                     toolRow("Journal et moments à risque", systemImage: "calendar") { onTool(.history) }
                     Divider().padding(.leading, 56)
                     toolRow("Mon plan", systemImage: "list.bullet.clipboard") { onTool(.plan) }
@@ -412,7 +416,7 @@ struct RecoveryView: View {
                 Text("Une habitude te coûte ?")
                     .font(.riseCardTitle)
                     .foregroundStyle(RiseColor.ink)
-                Text("Paris, jeux d'argent, alcool, tabac, achats compulsifs… Réponds à 4 questions : RISE calcule ce que cette habitude t'a coûté et t'accompagne pour réduire ou arrêter.")
+                Text("Paris, jeux d'argent, alcool, tabac, achats compulsifs, mais aussi procrastination ou grignotage… Réponds à 4 questions : RISE mesure ce que cette habitude t'a coûté et t'accompagne pour réduire ou arrêter.")
                     .font(.footnote)
                     .foregroundStyle(RiseColor.inkSecondary)
                 Button("Choisir une habitude") { onTool(.addHabit) }

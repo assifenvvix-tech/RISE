@@ -3,13 +3,15 @@ import SwiftUI
 /// Pause guidée : respiration lente (4 s inspiration, 6 s expiration) avec compte à rebours.
 struct BreathingPauseView: View {
     var duration: Int = 60
+    var title = "Prends une minute"
     let onFinished: (_ completed: Bool) -> Void
 
     @State private var remaining: Int
     @State private var isInhaling = true
 
-    init(duration: Int = 60, onFinished: @escaping (_ completed: Bool) -> Void) {
+    init(duration: Int = 60, title: String = "Prends une minute", onFinished: @escaping (_ completed: Bool) -> Void) {
         self.duration = duration
+        self.title = title
         self.onFinished = onFinished
         _remaining = State(initialValue: duration)
     }
@@ -17,7 +19,7 @@ struct BreathingPauseView: View {
     var body: some View {
         VStack(spacing: RiseSpacing.xl) {
             VStack(spacing: RiseSpacing.xs) {
-                Text("Prends une minute")
+                Text(title)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(RiseColor.ink)
                 Text("Une envie monte, puis redescend. Respire avec le cercle et laisse-la passer.")

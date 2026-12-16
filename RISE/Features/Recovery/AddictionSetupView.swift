@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -119,6 +120,11 @@ struct AddictionSetupView: View {
             question("2. Depuis combien de temps ?") {
                 chips(UsageDuration.allCases, selected: answer.wrappedValue.duration, label: \.label) { answer.wrappedValue.duration = $0 }
             }
+            if !kind.isFinancial {
+                question(kind.momentQuestion) {
+                    chips(DayPart.allCases, selected: answer.wrappedValue.moment, label: \.label) { answer.wrappedValue.moment = $0 }
+                }
+            } else {
             question("3. Combien dépenses-tu ?") {
                 VStack(alignment: .leading, spacing: RiseSpacing.xs) {
                     HStack {
@@ -153,8 +159,12 @@ struct AddictionSetupView: View {
                     }
                 }
             }
+            }
             question("4. Ton objectif ?") {
                 chips(Array(RecoveryMode.allCases.reversed()), selected: answer.wrappedValue.mode, label: \.shortLabel) { answer.wrappedValue.mode = $0 }
+            }
+            if !kind.isFinancial {
+                habitGoal(kind, answer: answer)
             }
 
             if answer.wrappedValue.amount > 0 {
@@ -164,6 +174,35 @@ struct AddictionSetupView: View {
                 medicalCard
             }
         }
+    }
+
+    /// Objectif propre aux habitudes sans argent, avec une photo : RISE le montre quand l'envie arrive.
+    private func habitGoal(_ kind: AddictionKind, answer: Binding<AddictionAnswers>) -> some View {
+        VStack(alignment: .leading, spacing: RiseSpacing.s) {
+            Text(kind == .eating ? "Ce que tu veux pour ta santé (facultatif)" : "Le projet que tu veux mener à bout (facultatif)")
+                .font(.headline).foregroundStyle(RiseColor.ink)
+            chips(kind.goalSuggestions, selected: answer.wrappedValue.goalTitle, label: \.self) { answer.wrappedValue.goalTitle = $0 }
+            TextField("Ou écris le tien", text: answer.goalTitle)
+                .padding(RiseSpacing.s + 2)
+                .background(RiseColor.surface, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+                .accessibilityLabel("Mon objectif")
+            PhotosPicker(selection: Binding(
+                get: { nil },
+                set: { item in Task { await loadGoalPhoto(item, for: kind) } }
+            ), matching: .images) {
+                Label(answer.wrappedValue.goalPhotoData == nil ? "Ajouter une photo de mon objectif" : "Photo ajoutée ✓", systemImage: "photo")
+            }
+            .buttonStyle(RiseSecondaryButtonStyle(tint: RiseColor.recovery))
+            if kind == .eating {
+                Text("RISE parle de santé et d'énergie, jamais d'apparence, et ne te poussera jamais à te priver.")
+                    .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+            }
+        }
+    }
+
+    private func loadGoalPhoto(_ item: PhotosPickerItem?, for kind: AddictionKind) async {
+        guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
+        answers[kind, default: AddictionAnswers(addiction: kind)].goalPhotoData = PhotoResizer.jpeg(from: data) ?? data
     }
 
     private func estimateCard(_ answer: AddictionAnswers) -> some View {
@@ -201,6 +240,7 @@ struct AddictionSetupView: View {
         let monthly = all.reduce(Int64(0)) { $0 + $1.monthlySavingsGoal }
         return VStack(alignment: .leading, spacing: RiseSpacing.l) {
             title("Ton point de départ", "Ces chiffres ne sont pas là pour juger, mais pour mesurer ce que tu vas regagner.")
+            if all.contains(where: { $0.addiction.isFinancial }) {
             RiseCard(padding: RiseSpacing.l) {
                 VStack(alignment: .leading, spacing: RiseSpacing.s) {
                     Text("Déjà dépensé, environ").font(.riseLabel).foregroundStyle(RiseColor.inkSecondary)
@@ -211,12 +251,14 @@ struct AddictionSetupView: View {
                     Text(MoneyFormatter.string(monthly, currency: currency)).font(.riseAmount).foregroundStyle(RiseColor.positive)
                 }
             }
+            }
             ForEach(all, id: \.addiction) { answer in
                 HStack {
                     CategoryIcon(systemImage: answer.addiction.symbol, tint: answer.addiction.color.color, size: 30)
                     Text(answer.addiction == .other ? answer.customName : answer.addiction.label).foregroundStyle(RiseColor.ink)
                     Spacer()
-                    Text(answer.mode?.shortLabel ?? "").font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                    Text(answer.addiction.isFinancial || answer.goalTitle.isEmpty ? (answer.mode?.shortLabel ?? "") : answer.goalTitle)
+                        .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
                 }
             }
             if let errorMessage {

@@ -70,7 +70,7 @@ struct SpendingUrgeView: View {
                     .background(RiseColor.surface.ignoresSafeArea(edges: .bottom))
             }
             .background(RiseColor.background)
-            .navigationTitle("J'ai envie de dépenser")
+            .navigationTitle("L'envie de dépenser")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

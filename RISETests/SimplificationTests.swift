@@ -233,3 +233,96 @@ struct FullOnboardingTests {
         #expect(builder.paydayItem(day: 10, handled: "", lifeGoal: dream, entries: [], now: now) == nil)
     }
 }
+
+@Suite("1.4 étape 2 : L'envie me prend")
+struct UrgeToolboxTests {
+    @Test("Procrastination et alimentation : pas d'argent, un moment à la place du montant")
+    func nonFinancialHabits() {
+        #expect(!AddictionKind.eating.isFinancial)
+        #expect(!AddictionKind.procrastination.isFinancial)
+        #expect(AddictionKind.sportsBetting.isFinancial)
+        var answers = AddictionAnswers(addiction: .eating, frequency: .daily, duration: .oneToThreeYears, mode: .reduce)
+        #expect(!answers.isComplete)
+        #expect(answers.missingAnswers == ["le moment (question 3)"])
+        answers.moment = .night
+        #expect(answers.isComplete, "Aucun montant n'est demandé pour l'alimentation")
+        #expect(AddictionKind.eating.urgeChoice == "L'envie me prend de manger")
+        #expect(AddictionKind.procrastination.urgeChoice == "L'envie me prend de remettre à plus tard")
+        #expect(AddictionKind.sportsBetting.urgeChoice == "L'envie me prend de parier")
+    }
+
+    @Test("Manger tard : les conséquences sur le sommeil ne sont rappelées que le soir et la nuit")
+    func consequencesByMoment() {
+        #expect(AddictionKind.eating.consequences(at: .night).contains { $0.contains("sommeil") })
+        #expect(!AddictionKind.eating.consequences(at: .morning).contains { $0.contains("Manger tard") })
+        for kind in AddictionKind.allCases {
+            #expect(!kind.consequences(at: .afternoon).isEmpty)
+            #expect(UrgeExercise.toolbox(for: kind).count >= 8, "Plusieurs exercices pour chaque habitude")
+            #expect(UrgeExercise.toolbox(for: kind).contains(.callPartner))
+        }
+        #expect(UrgeExercise.toolbox(for: .procrastination).first == .fiveMinutes)
+        #expect(UrgeExercise.toolbox(for: .eating).contains(.hungerCheck))
+        #expect(!UrgeExercise.toolbox(for: .eating).contains(.wait24h), "Attendre 24 h ne concerne que les dépenses")
+    }
+
+    @Test("Exercice proposé : d'abord ce qui a aidé, calme la nuit, ce qui n'a pas aidé en dernier")
+    func recommender() {
+        let base = ExerciseRecommender.ordered(for: .alcohol, at: .afternoon, history: [])
+        #expect(base == UrgeExercise.toolbox(for: .alcohol))
+        let night = ExerciseRecommender.ordered(for: .alcohol, at: .night, history: [])
+        #expect(Array(night.prefix(3)) == [.urgeSurfing, .breathing, .grounding])
+        #expect(night.last == .physicalChallenge)
+        let history = [
+            ExerciseRecommender.Past(exercise: .callPartner, helped: 1),
+            ExerciseRecommender.Past(exercise: .callPartner, helped: 1),
+            ExerciseRecommender.Past(exercise: .prosCons, helped: 1),
+            ExerciseRecommender.Past(exercise: .urgeSurfing, helped: -1),
+        ]
+        let learned = ExerciseRecommender.ordered(for: .alcohol, at: .afternoon, history: history)
+        #expect(Array(learned.prefix(2)) == [.callPartner, .prosCons])
+        #expect(learned.last == .urgeSurfing)
+        #expect(Set(learned) == Set(UrgeExercise.toolbox(for: .alcohol)), "Aucun exercice ne disparaît")
+    }
+
+    @Test("Vraie faim ou faim émotionnelle")
+    func hungerCheck() {
+        #expect(HungerCheckView.isPhysicalHunger([true, true, false, false]))
+        #expect(!HungerCheckView.isPhysicalHunger([true, true, true, true]), "Une émotion soudaine fait pencher vers la faim émotionnelle")
+        #expect(!HungerCheckView.isPhysicalHunger([false, false, true, false]))
+    }
+
+    @Test("Appel du partenaire : seulement avec un vrai numéro")
+    func partnerPhone() {
+        #expect(UrgeFlowView.phoneURL("+223 76 12 34 56")?.absoluteString == "tel:+22376123456")
+        #expect(UrgeFlowView.phoneURL("Maman") == nil)
+    }
+
+    @Test("Alimentation : une rechute remet le compteur à zéro, la meilleure série reste, aucune dépense n'est créée")
+    @MainActor
+    func nonFinancialRelapse() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
+        let calendar = Calendar.rise
+        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 10))!
+        let relapse = calendar.date(from: DateComponents(year: 2026, month: 11, day: 21, hour: 23))!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 10))!
+        let plan = try RecoveryActions.createPlan(
+            AddictionAnswers(addiction: .eating, frequency: .daily, duration: .oneToThreeYears, mode: .reduce, moment: .night, goalTitle: "Mieux dormir"),
+            startDate: start, in: context
+        )
+        #expect(plan.category == nil)
+        #expect(plan.goalTitle == "Mieux dormir")
+        #expect(plan.riskMoment == .night)
+        let urge = UrgeLog(date: relapse, intensity: 3, mood: .tired, pauseCompleted: true, outcome: .bet, avoidedAmount: 0)
+        urge.exerciseRaw = UrgeExercise.glassOfWater.rawValue
+        context.insert(urge)
+        urge.plan = plan
+        try context.save()
+
+        let snapshot = SnapshotBuilder().recovery(entries: [], urges: try context.fetch(FetchDescriptor<UrgeLog>()), plan: plan, now: now)
+        #expect(snapshot.summary.daysWithoutBet == 4)
+        #expect(snapshot.longestStreak == 20)
+        #expect(snapshot.events.contains { $0.kind == .bet && $0.detail.contains("J'ai mangé") })
+        #expect(try context.fetchCount(FetchDescriptor<LedgerEntry>()) == 0)
+    }
+}

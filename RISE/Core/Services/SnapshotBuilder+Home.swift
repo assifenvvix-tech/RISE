@@ -69,7 +69,9 @@ extension SnapshotBuilder {
         goals: [SavingsGoal],
         urges: [UrgeLog],
         plan: RecoveryPlan?,
-        spendingUrges: [SpendingUrge] = []
+        spendingUrges: [SpendingUrge] = [],
+        payday: Int = 0,
+        paydayHandled: String = ""
     ) -> HomeSnapshot {
         let values = entries.map(\.value)
         let activeProvisions = provisions.filter { !$0.isArchived }
@@ -86,7 +88,12 @@ extension SnapshotBuilder {
             recovery?.name = plan?.displayName ?? AddictionKind.sportsBetting.label
         }
 
-        return HomeSnapshot(
+        let lifeGoal = activeGoals.first(where: \.isLifeGoal).map { goal in
+            LifeGoalItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal),
+                         target: goal.targetAmount, targetDate: goal.targetDate, photoData: goal.photoData)
+        }
+
+        var snapshot = HomeSnapshot(
             userName: userName,
             period: AnalysisPeriod(.month, containing: now),
             plannedBudget: month.plannedBudget,
@@ -110,10 +117,7 @@ extension SnapshotBuilder {
                 .sorted { $0.date > $1.date }
                 .prefix(5)
                 .map(entryItem),
-            lifeGoal: activeGoals.first(where: \.isLifeGoal).map { goal in
-                LifeGoalItem(id: goal.uuid, name: goal.name, systemImage: goal.symbolName, saved: goalSaved(goal),
-                             target: goal.targetAmount, targetDate: goal.targetDate, photoData: goal.photoData)
-            },
+            lifeGoal: lifeGoal,
             victories: VictoryBoard.summary(
                 spending: spendingUrges.map { (date: $0.date, amount: $0.amount, outcome: $0.outcome) },
                 urges: urges.map(\.value), month: now, calendar: calendar
@@ -126,6 +130,19 @@ extension SnapshotBuilder {
                     return WaitingUrgeItem(id: urge.uuid, label: urge.label, amount: urge.amount, remindAt: remindAt, isDue: remindAt <= now)
                 }
         )
+        snapshot.payday = paydayItem(day: payday, handled: paydayHandled, lifeGoal: lifeGoal, entries: values, now: now)
+        return snapshot
+    }
+
+    /// Carte du jour de paie : du jour de paie aux deux jours suivants, tant que la personne
+    /// ne l'a pas traitée et n'a rien versé pour son rêve depuis.
+    func paydayItem(day: Int, handled: String, lifeGoal: LifeGoalItem?, entries: [EntryValue], now: Date = .now) -> PaydayItem? {
+        guard let start = Payday.currentWindowStart(day: day, now: now, calendar: calendar),
+              Payday.key(for: start, calendar: calendar) != handled else { return nil }
+        if let lifeGoal, entries.contains(where: { $0.kind == .savingDeposit && $0.goalID == lifeGoal.id && $0.date >= start }) {
+            return nil
+        }
+        return PaydayItem(date: start, suggestedAmount: lifeGoal?.monthlyNeeded(from: now, calendar: calendar), dreamName: lifeGoal?.name)
     }
 
     // MARK: Objectifs

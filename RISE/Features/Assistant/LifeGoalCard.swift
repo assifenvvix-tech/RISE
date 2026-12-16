@@ -196,3 +196,42 @@ struct WaitingUrgeCard: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Jour de paie : RISE dit « tiens bon » et propose de mettre de côté pour le rêve, avant tout le reste.
+struct PaydayCard: View {
+    let item: PaydayItem
+    var name: String = ""
+    var tone: AssistantTone = .gentle
+    var onPutAside: ((Int64) -> Void)? = nil
+    var onLater: () -> Void = {}
+    @Environment(\.riseCurrency) private var currency
+
+    var body: some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.s) {
+                HStack(alignment: .top, spacing: RiseSpacing.s) {
+                    AssistantAvatar(size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Jour de paie : tiens bon").font(.headline).foregroundStyle(RiseColor.ink)
+                        Text(AssistantVoice.payday(name: name, tone: tone))
+                            .font(.subheadline)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                if let amount = item.suggestedAmount, let onPutAside {
+                    Button {
+                        onPutAside(amount)
+                    } label: {
+                        Text("Mettre \(MoneyFormatter.string(amount, currency: currency)) de côté pour mon rêve")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.risePrimary)
+                }
+                Button(item.suggestedAmount == nil ? "Merci, c'est noté" : "Plus tard", action: onLater)
+                    .buttonStyle(.riseSecondary)
+            }
+        }
+    }
+}

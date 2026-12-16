@@ -99,3 +99,123 @@ struct LifePlanTests {
         #expect(AssistantVoice.homeLine(progress: 1, tone: .gentle).contains("bravo"))
     }
 }
+
+@Suite("1.4 étape 1 : inscription complète")
+struct FullOnboardingTests {
+    private let calendar = Calendar.rise
+
+    private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 10) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    private func defaults() -> UserDefaults {
+        let name = "rise.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    @Test("Seules les personnes salariées donnent un jour de paie")
+    func paydayOnlyForSalaried() {
+        #expect(Occupation.salaried.hasPayday)
+        #expect(Occupation.allCases.filter(\.hasPayday) == [.salaried])
+    }
+
+    @Test("Jour de paie : le 31 tombe le dernier jour des mois courts")
+    func paydayDate() {
+        #expect(Payday.date(day: 31, inMonthOf: day(2027, 2, 10), calendar: calendar) == calendar.startOfDay(for: day(2027, 2, 28)))
+        #expect(Payday.date(day: 25, inMonthOf: day(2026, 12, 1), calendar: calendar) == calendar.startOfDay(for: day(2026, 12, 25)))
+        #expect(Payday.date(day: 0, inMonthOf: day(2026, 12, 1), calendar: calendar) == nil)
+        #expect(Payday.key(for: day(2026, 12, 5), calendar: calendar) == "2026-12-05")
+    }
+
+    @Test("« Tiens bon » : le jour de paie et les deux jours suivants, même à cheval sur deux mois")
+    func paydayWindow() {
+        #expect(Payday.currentWindowStart(day: 25, now: day(2026, 12, 24), calendar: calendar) == nil)
+        #expect(Payday.currentWindowStart(day: 25, now: day(2026, 12, 25), calendar: calendar) == calendar.startOfDay(for: day(2026, 12, 25)))
+        #expect(Payday.currentWindowStart(day: 25, now: day(2026, 12, 27, hour: 23), calendar: calendar) != nil)
+        #expect(Payday.currentWindowStart(day: 25, now: day(2026, 12, 28), calendar: calendar) == nil)
+        // Paie le 31 : le 30 novembre, puis encore le 1er et le 2 décembre.
+        #expect(Payday.currentWindowStart(day: 31, now: day(2026, 12, 2), calendar: calendar) == calendar.startOfDay(for: day(2026, 11, 30)))
+        #expect(Payday.currentWindowStart(day: 31, now: day(2026, 12, 3), calendar: calendar) == nil)
+        #expect(Payday.currentWindowStart(day: 0, now: day(2026, 12, 3), calendar: calendar) == nil)
+    }
+
+    @Test("Notification du jour de paie, avec le prénom, et le 28 pour les paies de fin de mois")
+    func paydayNotification() {
+        let d = defaults()
+        #expect(!NotificationService.plannedNotifications(defaults: d).contains { $0.id == NotificationService.Identifier.payday })
+        d.set(25, forKey: SettingsKey.payday)
+        d.set("Awa", forKey: SettingsKey.userName)
+        let planned = NotificationService.plannedNotifications(defaults: d).first { $0.id == NotificationService.Identifier.payday }
+        #expect(planned?.components == DateComponents(day: 25, hour: 8, minute: 0))
+        #expect(planned?.body.contains("Awa") == true)
+        d.set(31, forKey: SettingsKey.payday)
+        let endOfMonth = NotificationService.plannedNotifications(defaults: d).first { $0.id == NotificationService.Identifier.payday }
+        #expect(endOfMonth?.components.day == 28)
+        #expect(endOfMonth?.title == "Ta paie arrive : tiens bon")
+        d.set(false, forKey: SettingsKey.paydayReminderEnabled)
+        #expect(!NotificationService.plannedNotifications(defaults: d).contains { $0.id == NotificationService.Identifier.payday })
+    }
+
+    @Test("Plan du mois : total loyer compris, et ce qui reste du revenu")
+    func monthlyPlanTotals() {
+        var plan = MonthlyPlan(rent: 100_000, rentPaidYearly: true, expenses: PlannedExpense.suggestions)
+        #expect(plan.monthlyTotal == 100_000)
+        plan.expenses[0].amount = 150_000
+        #expect(plan.filledExpenses.count == 1)
+        #expect(plan.monthlyTotal == 250_000)
+        #expect(plan.remaining(income: 500_000) == 250_000)
+        #expect(plan.remaining(income: 200_000) == -50_000)
+        #expect(plan.remaining(income: 0) == nil)
+        #expect(MonthlyPlan().isEmpty)
+        let text = AssistantVoice.expensesSummary(plan, income: 200_000, tone: .direct, currency: .xof)
+        #expect(text.contains("dépasse"))
+    }
+
+    @Test("Les dépenses prévues deviennent les budgets du mois ; le loyer annuel devient une réserve automatique")
+    @MainActor
+    func applyMonthlyPlan() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
+        let now = day(2026, 12, 16)
+        var expenses = PlannedExpense.suggestions
+        expenses[0].amount = 150_000 // Alimentation
+        if let family = expenses.firstIndex(where: { $0.name == PlannedExpense.familyCategory }) { expenses[family].amount = 40_000 }
+        expenses.append(PlannedExpense(name: "Tontine", symbol: "tag", amount: 25_000, isCustom: true))
+        try SeedDataService.applyMonthlyPlan(MonthlyPlan(rent: 100_000, rentPaidYearly: true, expenses: expenses), in: context, now: now, calendar: calendar)
+
+        let lines = try context.fetch(FetchDescriptor<BudgetLine>())
+        let byName = Dictionary(uniqueKeysWithValues: lines.compactMap { line in line.category.map { ($0.name, line.amount) } })
+        #expect(byName == ["Alimentation": 150_000, PlannedExpense.familyCategory: 40_000, "Tontine": 25_000])
+        #expect(lines.allSatisfy { $0.startMonth == "2026-12" })
+
+        let rent = try #require(try context.fetch(FetchDescriptor<Provision>()).first)
+        #expect(rent.name == "Loyer annuel")
+        #expect(rent.monthlyAmount == 100_000)
+        #expect(rent.totalAmount == 1_200_000)
+        #expect(rent.autoDeposit)
+
+        // Loyer payé chaque mois : simple ligne « Logement », pas de réserve.
+        let other = try ModelContainerFactory.makeInMemory()
+        try SeedDataService.applyMonthlyPlan(MonthlyPlan(rent: 80_000), in: other.mainContext, now: now, calendar: calendar)
+        #expect(try other.mainContext.fetchCount(FetchDescriptor<Provision>()) == 0)
+        let housing = try other.mainContext.fetch(FetchDescriptor<BudgetLine>()).first { $0.category?.name == "Logement" }
+        #expect(housing?.amount == 80_000)
+    }
+
+    @Test("Carte du jour de paie : propose l'effort du mois pour le rêve, disparaît une fois traitée ou versée")
+    func paydayCard() {
+        let builder = SnapshotBuilder()
+        let now = day(2026, 12, 25)
+        let goalID = UUID()
+        let dream = LifeGoalItem(id: goalID, name: "Voyager", systemImage: "airplane", saved: 0, target: 1_200_000,
+                                 targetDate: day(2027, 12, 1), photoData: nil)
+        let item = builder.paydayItem(day: 25, handled: "", lifeGoal: dream, entries: [], now: now)
+        #expect(item?.suggestedAmount == 100_000)
+        #expect(builder.paydayItem(day: 25, handled: "2026-12-25", lifeGoal: dream, entries: [], now: now) == nil)
+        let deposit = EntryValue(amount: 100_000, kind: .savingDeposit, date: now, goalID: goalID)
+        #expect(builder.paydayItem(day: 25, handled: "", lifeGoal: dream, entries: [deposit], now: now) == nil)
+        #expect(builder.paydayItem(day: 10, handled: "", lifeGoal: dream, entries: [], now: now) == nil)
+    }
+}

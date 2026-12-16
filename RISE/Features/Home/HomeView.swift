@@ -48,6 +48,8 @@ private struct HomeScreen: View {
     @Query(sort: \RecoveryPlan.startDate) private var plans: [RecoveryPlan]
     @AppStorage(SettingsKey.setupPromptDone) private var setupPromptDone = false
     @Query private var spendingUrges: [SpendingUrge]
+    @AppStorage(SettingsKey.payday) private var payday = 0
+    @AppStorage(SettingsKey.paydayCardHandled) private var paydayHandled = ""
 
     @State private var isAddingEntry = false
     @State private var isTellingDream = false
@@ -58,7 +60,8 @@ private struct HomeScreen: View {
         HomeView(
             snapshot: SnapshotBuilder().home(
                 userName: userName, entries: entries, budgetLines: budgetLines,
-                provisions: provisions, goals: goals, urges: urges, plan: plans.first, spendingUrges: spendingUrges
+                provisions: provisions, goals: goals, urges: urges, plan: plans.first, spendingUrges: spendingUrges,
+                payday: payday, paydayHandled: paydayHandled
             ),
             onConfirmProvision: { item in
                 guard let provision = provisions.first(where: { $0.uuid == item.id }) else { return }
@@ -71,6 +74,15 @@ private struct HomeScreen: View {
             onTellDream: { isTellingDream = true },
             onSpendingUrge: { isTalkingSpending = true },
             onDecideWaiting: { id in waitingToDecide = spendingUrges.first { $0.uuid == id } },
+            onPaydayPutAside: { item, amount in
+                if let goal = goals.first(where: { $0.isLifeGoal && !$0.isArchived }) {
+                    modelContext.insert(LedgerEntry(amount: amount, kind: .savingDeposit, title: "Jour de paie : mon rêve d'abord", goal: goal))
+                    try? modelContext.save()
+                    Haptics.success()
+                }
+                paydayHandled = Payday.key(for: item.date)
+            },
+            onPaydayLater: { item in paydayHandled = Payday.key(for: item.date) },
             showsSetupPrompt: !setupPromptDone && !entries.isEmpty
         )
         .sheet(isPresented: $isAddingEntry) {
@@ -100,6 +112,9 @@ struct HomeView: View {
     var onSpendingUrge: (() -> Void)? = nil
     /// Ouvre une envie mise en attente pour la trancher.
     var onDecideWaiting: (UUID) -> Void = { _ in }
+    /// Jour de paie : verse la somme proposée sur le rêve.
+    var onPaydayPutAside: ((PaydayItem, Int64) -> Void)? = nil
+    var onPaydayLater: (PaydayItem) -> Void = { _ in }
     /// Rappels et Face ID sont proposés ici, après la première opération, plutôt qu'au premier lancement.
     var showsSetupPrompt = false
 
@@ -123,6 +138,14 @@ struct HomeView: View {
                 } else if let onTellDream {
                     Button(action: onTellDream) { DreamInvitationCard() }
                         .buttonStyle(.plain)
+                }
+
+                if let payday = snapshot.payday {
+                    PaydayCard(
+                        item: payday, name: snapshot.userName, tone: AssistantTone.current,
+                        onPutAside: putAsideAction(for: payday),
+                        onLater: { onPaydayLater(payday) }
+                    )
                 }
 
                 spendingButtons
@@ -159,6 +182,11 @@ struct HomeView: View {
         }
         .background(RiseColor.background)
         .navigationTitle(greeting)
+    }
+
+    private func putAsideAction(for item: PaydayItem) -> ((Int64) -> Void)? {
+        guard let onPaydayPutAside else { return nil }
+        return { amount in onPaydayPutAside(item, amount) }
     }
 
     /// Le cœur de RISE : parler d'une envie avant de dépenser. La saisie directe reste à côté.

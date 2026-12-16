@@ -14,10 +14,16 @@ struct AssistantMessage: Identifiable, Equatable {
 /// En mode `dreamOnly`, la même conversation sert aux personnes déjà inscrites pour ajouter leur rêve.
 struct AssistantOnboardingView: View {
     enum Mode { case full, dreamOnly }
-    enum Step: Equatable { case dream, cost, photo, income, budget, habits, habitSetup, name, tone, plan }
+    enum Step: Equatable { case name, dream, cost, photo, job, income, payday, habits, habitSetup, expenses, tone, plan }
 
-    var mode: Mode = .full
-    var onFinish: () -> Void = {}
+    var mode: Mode
+    var onFinish: () -> Void
+
+    init(mode: Mode = .full, onFinish: @escaping () -> Void = {}) {
+        self.mode = mode
+        self.onFinish = onFinish
+        _step = State(initialValue: mode == .full ? .name : .dream)
+    }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -26,9 +32,11 @@ struct AssistantOnboardingView: View {
     @AppStorage(SettingsKey.plannedMonthlyIncome) private var plannedIncome = 0
     @AppStorage(SettingsKey.assistantTone) private var toneRaw = AssistantTone.gentle.rawValue
     @AppStorage(SettingsKey.onboardingCompleted) private var onboardingCompleted = false
+    @AppStorage(SettingsKey.occupation) private var occupationRaw = ""
+    @AppStorage(SettingsKey.payday) private var storedPayday = 0
 
     @State private var messages: [AssistantMessage] = []
-    @State private var step: Step = .dream
+    @State private var step: Step
     @State private var dream = ""
     @State private var dreamDraft = ""
     @State private var costText = ""
@@ -36,7 +44,9 @@ struct AssistantOnboardingView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var photoData: Data?
     @State private var incomeText = ""
-    @State private var wantsExampleBudget = false
+    @State private var occupation: Occupation?
+    @State private var paydayChoice = 25
+    @State private var monthlyPlan = MonthlyPlan()
     @State private var nameDraft = ""
     @State private var isFinishing = false
 
@@ -49,7 +59,12 @@ struct AssistantOnboardingView: View {
         if step == .habitSetup {
             AddictionSetupView(isOnboarding: true) {
                 say(user: "C'est noté.")
-                ask(AssistantVoice.nameQuestion, next: .name)
+                ask(AssistantVoice.expensesQuestion, next: .expenses)
+            }
+            .transition(.opacity)
+        } else if step == .expenses {
+            PlannedExpensesView(income: income, currency: currency) { plan in
+                answerExpenses(plan)
             }
             .transition(.opacity)
         } else {
@@ -72,6 +87,8 @@ struct AssistantOnboardingView: View {
                     .padding(RiseSpacing.m)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                // Retour du questionnaire ou des dépenses : on reprend en bas de la conversation.
+                .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
                 .onChange(of: messages.count) { _, _ in
                     withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
                 }
@@ -155,13 +172,40 @@ struct AssistantOnboardingView: View {
                 }
                 .font(.subheadline)
             }
-        case .budget:
-            VStack(spacing: RiseSpacing.s) {
-                Button("Oui, prépare-moi un budget") { answerBudget(true) }
-                    .buttonStyle(.risePrimary)
-                Button("Non, je le ferai moi-même") { answerBudget(false) }
-                    .buttonStyle(.riseSecondary)
+        case .job:
+            VStack(spacing: RiseSpacing.xs) {
+                ForEach(Occupation.allCases) { option in
+                    Button { answerJob(option) } label: {
+                        Label(option.label, systemImage: option.symbol)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(RiseSpacing.s)
+                            .background(RiseColor.background, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.label)
+                }
             }
+        case .payday:
+            VStack(spacing: RiseSpacing.s) {
+                HStack {
+                    Text("Ma paie tombe").foregroundStyle(RiseColor.ink)
+                    Spacer()
+                    Picker("Jour de paie", selection: $paydayChoice) {
+                        ForEach(Payday.choices, id: \.self) { Text(Payday.label($0)).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityLabel("Jour de paie")
+                }
+                .padding(.horizontal, RiseSpacing.s)
+                .padding(.vertical, RiseSpacing.xs)
+                .background(RiseColor.background, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+                Button("Continuer") { answerPayday(paydayChoice) }
+                    .buttonStyle(.risePrimary)
+                Button("Pas de jour fixe") { answerPayday(0) }
+                    .font(.subheadline)
+            }
+        case .expenses:
+            EmptyView()
         case .habits:
             VStack(spacing: RiseSpacing.s) {
                 Button("Oui, j'en ai une") { answerHabits(true) }
@@ -213,8 +257,12 @@ struct AssistantOnboardingView: View {
 
     private func start() {
         guard messages.isEmpty else { return }
-        if mode == .full { say(AssistantVoice.intro) }
-        say(AssistantVoice.dreamQuestion)
+        if mode == .full {
+            say(AssistantVoice.intro)
+            ask(AssistantVoice.nameQuestion, next: .name)
+        } else {
+            ask(AssistantVoice.dreamQuestion, next: .dream)
+        }
     }
 
     private func answerDream(_ text: String) {
@@ -246,18 +294,28 @@ struct AssistantOnboardingView: View {
         if mode == .dreamOnly {
             ask(AssistantVoice.toneQuestion, next: .tone)
         } else {
-            ask(AssistantVoice.incomeQuestion, next: .income)
+            ask(AssistantVoice.jobQuestion, next: .job)
         }
+    }
+
+    private func answerJob(_ option: Occupation) {
+        occupation = option
+        say(user: option.label)
+        ask(AssistantVoice.incomeQuestion, next: .income)
     }
 
     private func answerIncome() {
         say(user: income > 0 ? "\(MoneyFormatter.string(income, currency: currency)) par mois" : "Je préfère ne pas le dire")
-        ask(AssistantVoice.budgetQuestion, next: .budget)
+        if occupation?.hasPayday == true {
+            ask(AssistantVoice.paydayQuestion, next: .payday)
+        } else {
+            ask(AssistantVoice.habitQuestion, next: .habits)
+        }
     }
 
-    private func answerBudget(_ example: Bool) {
-        wantsExampleBudget = example
-        say(user: example ? "Oui, prépare-moi un budget" : "Non, je le ferai moi-même")
+    private func answerPayday(_ day: Int) {
+        storedPayday = day
+        say(user: Payday.label(day))
         ask(AssistantVoice.habitQuestion, next: .habits)
     }
 
@@ -266,15 +324,22 @@ struct AssistantOnboardingView: View {
         if hasHabit {
             withAnimation { step = .habitSetup }
         } else {
-            ask(AssistantVoice.nameQuestion, next: .name)
+            ask(AssistantVoice.expensesQuestion, next: .expenses)
         }
+    }
+
+    private func answerExpenses(_ plan: MonthlyPlan) {
+        monthlyPlan = plan
+        say(user: plan.isEmpty ? "Je le ferai plus tard" : "Voilà mes dépenses du mois")
+        say(AssistantVoice.expensesSummary(plan, income: income, tone: tone, currency: currency))
+        ask(AssistantVoice.toneQuestion, next: .tone)
     }
 
     private func answerName(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         userName = trimmed
         say(user: trimmed.isEmpty ? "Je passe" : trimmed)
-        ask(AssistantVoice.toneQuestion, next: .tone)
+        ask(AssistantVoice.nameReaction(trimmed, tone: tone), next: .dream)
     }
 
     private func answerTone(_ option: AssistantTone) {
@@ -293,11 +358,11 @@ struct AssistantOnboardingView: View {
         do {
             if mode == .full {
                 try SeedDataService.seedCategoriesIfNeeded(in: modelContext)
-                if wantsExampleBudget {
-                    try SeedDataService.applyExampleBudget(in: modelContext, currency: currency)
+                if !monthlyPlan.isEmpty {
+                    try SeedDataService.applyMonthlyPlan(monthlyPlan, in: modelContext)
                 }
-                // Le revenu donné à RISE prime sur celui du budget d'exemple.
-                if income > 0 || !wantsExampleBudget { plannedIncome = Int(income) }
+                plannedIncome = Int(income)
+                occupationRaw = occupation?.rawValue ?? ""
                 try SeedDataService.addDefaultAlertRuleIfNeeded(in: modelContext, currency: currency)
             }
             try LifeGoalActions.setLifeGoal(name: dream, cost: cost, targetDate: horizon?.targetDate(), photoData: photoData, in: modelContext)
@@ -445,5 +510,149 @@ struct AssistantAvatar: View {
             .frame(width: size, height: size)
             .background(RiseColor.accent, in: Circle())
             .accessibilityHidden(true)
+    }
+}
+
+/// Liste des dépenses prévues chaque mois, remplie une seule fois à l'inscription.
+/// Le loyer peut être payé en une fois pour l'année : RISE le met alors en réserve chaque mois.
+struct PlannedExpensesView: View {
+    let income: Int64
+    let currency: Currency
+    var onDone: (MonthlyPlan) -> Void
+
+    private struct Row: Identifiable {
+        var id = UUID()
+        var name: String
+        var symbol: String
+        var text = ""
+        var isCustom = false
+    }
+
+    @State private var rentText = ""
+    @State private var rentPaidYearly = false
+    @State private var rows: [Row] = PlannedExpense.suggestions.map { Row(name: $0.name, symbol: $0.symbol) }
+
+    private var plan: MonthlyPlan {
+        MonthlyPlan(
+            rent: MoneyFormatter.parse(rentText, currency: currency) ?? 0,
+            rentPaidYearly: rentPaidYearly,
+            expenses: rows.map { row in
+                PlannedExpense(id: row.id, name: row.name.trimmingCharacters(in: .whitespacesAndNewlines), symbol: row.symbol,
+                               amount: MoneyFormatter.parse(row.text, currency: currency) ?? 0, isCustom: row.isCustom)
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: RiseSpacing.m) {
+                    AssistantBubble(message: AssistantMessage(role: .rise, text: AssistantVoice.expensesQuestion))
+                    rentCard
+                    RiseCard {
+                        VStack(spacing: RiseSpacing.s) {
+                            ForEach($rows) { $row in
+                                expenseRow($row)
+                                if row.id != rows.last?.id { Divider() }
+                            }
+                        }
+                    }
+                    Button {
+                        rows.append(Row(name: "", symbol: "tag", isCustom: true))
+                    } label: {
+                        Label("Ajouter une autre dépense", systemImage: "plus.circle")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .tint(RiseColor.accent)
+                }
+                .padding(RiseSpacing.m)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            footer
+        }
+        .background(RiseColor.background.ignoresSafeArea())
+    }
+
+    private var rentCard: some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.s) {
+                HStack(spacing: RiseSpacing.s) {
+                    CategoryIcon(systemImage: "house")
+                    Text("Loyer par mois").font(.subheadline.weight(.semibold)).foregroundStyle(RiseColor.ink)
+                    Spacer()
+                    amountField(text: $rentText, label: "Loyer par mois")
+                }
+                Toggle(isOn: $rentPaidYearly) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Je paie l'année en une fois").font(.subheadline)
+                        Text("RISE mettra le loyer en réserve chaque mois pour la prochaine échéance.")
+                            .font(.caption).foregroundStyle(RiseColor.inkSecondary)
+                    }
+                }
+                .tint(RiseColor.gold)
+            }
+        }
+    }
+
+    private func expenseRow(_ row: Binding<Row>) -> some View {
+        HStack(spacing: RiseSpacing.s) {
+            CategoryIcon(systemImage: row.wrappedValue.symbol)
+            if row.wrappedValue.isCustom {
+                TextField("Nom de la dépense", text: row.name)
+                    .font(.subheadline)
+                    .accessibilityLabel("Nom de la dépense")
+            } else {
+                Text(row.wrappedValue.name).font(.subheadline).foregroundStyle(RiseColor.ink)
+            }
+            Spacer(minLength: RiseSpacing.xs)
+            amountField(text: row.text, label: row.wrappedValue.isCustom ? "Montant de la dépense ajoutée" : "Montant : \(row.wrappedValue.name)")
+        }
+    }
+
+    private func amountField(text: Binding<String>, label: String) -> some View {
+        HStack(spacing: 4) {
+            TextField("0", text: text)
+                .keyboardType(currency.fractionDigits > 0 ? .decimalPad : .numberPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 110)
+                .accessibilityLabel(label)
+                .onChange(of: text.wrappedValue) { _, value in
+                    let formatted = MoneyFormatter.formatInput(value, currency: currency)
+                    if formatted != value { text.wrappedValue = formatted }
+                }
+            Text(currency.symbol).font(.caption).foregroundStyle(RiseColor.inkSecondary)
+        }
+        .padding(.horizontal, RiseSpacing.xs)
+        .padding(.vertical, 6)
+        .background(RiseColor.background, in: RoundedRectangle(cornerRadius: RiseRadius.control, style: .continuous))
+    }
+
+    private var footer: some View {
+        let plan = self.plan
+        return VStack(spacing: RiseSpacing.s) {
+            HStack {
+                Text("Total prévu par mois").font(.subheadline).foregroundStyle(RiseColor.inkSecondary)
+                Spacer()
+                Text(MoneyFormatter.string(plan.monthlyTotal, currency: currency)).font(.headline).monospacedDigit()
+            }
+            if let remaining = plan.remaining(income: income) {
+                HStack {
+                    Text(remaining >= 0 ? "Il te reste" : "Dépasse ton revenu de").font(.subheadline).foregroundStyle(RiseColor.inkSecondary)
+                    Spacer()
+                    Text(MoneyFormatter.string(abs(remaining), currency: currency))
+                        .font(.headline).monospacedDigit()
+                        .foregroundStyle(remaining >= 0 ? RiseColor.accent : RiseColor.warning)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Button("Continuer") { onDone(plan) }
+                .buttonStyle(.risePrimary)
+                .disabled(plan.isEmpty)
+            Button("Je le ferai plus tard") { onDone(MonthlyPlan()) }
+                .font(.subheadline)
+        }
+        .padding(RiseSpacing.m)
+        .background(RiseColor.surface.ignoresSafeArea(edges: .bottom))
     }
 }

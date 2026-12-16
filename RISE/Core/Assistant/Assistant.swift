@@ -91,6 +91,131 @@ enum LifePlan {
     static let ambitiousShare = 0.4
 }
 
+/// Activité de la personne, demandée au premier lancement.
+enum Occupation: String, CaseIterable, Identifiable, Sendable {
+    case salaried, selfEmployed, student, jobSeeker, other
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .salaried: "Salarié(e)"
+        case .selfEmployed: "À mon compte / commerçant(e)"
+        case .student: "Étudiant(e)"
+        case .jobSeeker: "En recherche d'emploi"
+        case .other: "Autre"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .salaried: "briefcase"
+        case .selfEmployed: "storefront"
+        case .student: "graduationcap"
+        case .jobSeeker: "magnifyingglass"
+        case .other: "person"
+        }
+    }
+
+    /// Seules les personnes salariées ont une date de paie fixe à donner.
+    var hasPayday: Bool { self == .salaried }
+
+    static var current: Occupation? {
+        UserDefaults.standard.string(forKey: SettingsKey.occupation).flatMap(Occupation.init(rawValue:))
+    }
+}
+
+/// Jour de paie : jour du mois (1 à 31), 0 si aucun jour fixe.
+/// Les jours 29 à 31 tombent le dernier jour des mois plus courts.
+enum Payday {
+    static let choices = Array(1...31)
+
+    static func label(_ day: Int) -> String {
+        switch day {
+        case 0: "Pas de jour fixe"
+        case 1: "Le 1er du mois"
+        case 31: "Le dernier jour du mois"
+        default: "Le \(day) du mois"
+        }
+    }
+
+    /// Date de paie du mois qui contient `date` (le jour est ramené au dernier jour du mois si besoin).
+    static func date(day: Int, inMonthOf date: Date, calendar: Calendar = .rise) -> Date? {
+        guard (1...31).contains(day) else { return nil }
+        let start = calendar.startOfMonth(for: date)
+        let length = calendar.range(of: .day, in: .month, for: start)?.count ?? 28
+        return calendar.date(byAdding: .day, value: min(day, length) - 1, to: start)
+    }
+
+    /// Jour de paie le plus récent, si on est le jour même ou dans les deux jours qui suivent.
+    /// C'est la période où RISE affiche « Tiens bon » sur l'Accueil.
+    static func currentWindowStart(day: Int, now: Date = .now, calendar: Calendar = .rise) -> Date? {
+        let today = calendar.startOfDay(for: now)
+        let previousMonth = calendar.date(byAdding: .month, value: -1, to: today) ?? today
+        let candidates = [date(day: day, inMonthOf: today, calendar: calendar), date(day: day, inMonthOf: previousMonth, calendar: calendar)]
+        for candidate in candidates.compactMap({ $0 }) where candidate <= today {
+            let days = calendar.dateComponents([.day], from: candidate, to: today).day ?? 99
+            if days <= 2 { return candidate }
+        }
+        return nil
+    }
+
+    /// Clé du jour de paie (« 2026-12-25 »), pour se souvenir que la carte a été traitée.
+    static func key(for date: Date, calendar: Calendar = .rise) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Jour du mois utilisé par la notification : iOS répète une date fixe, donc 28 au plus pour tomber chaque mois.
+    static func notificationDay(_ day: Int) -> Int { min(day, 28) }
+}
+
+/// Dépense prévue chaque mois, saisie au premier lancement.
+struct PlannedExpense: Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var name: String
+    var symbol: String
+    /// Montant mensuel, en unités mineures de la devise.
+    var amount: Int64 = 0
+    var isCustom = false
+
+    /// Lignes proposées d'office : la personne remplit seulement celles qui la concernent.
+    static let suggestions: [PlannedExpense] = [
+        PlannedExpense(name: "Alimentation", symbol: "cart"),
+        PlannedExpense(name: "Transport et carburant", symbol: "fuelpump"),
+        PlannedExpense(name: "Électricité", symbol: "bolt"),
+        PlannedExpense(name: "Eau", symbol: "drop"),
+        PlannedExpense(name: "Internet et télécoms", symbol: "wifi"),
+        PlannedExpense(name: "Santé et pharmacie", symbol: "cross.case"),
+        PlannedExpense(name: PlannedExpense.familyCategory, symbol: "figure.2.and.child.holdinghands"),
+        PlannedExpense(name: "Loisirs", symbol: "gamecontroller"),
+        PlannedExpense(name: "Imprévus", symbol: "exclamationmark.triangle"),
+    ]
+
+    static let familyCategory = "Aide à la famille"
+}
+
+/// Plan du mois décidé à l'inscription : loyer, dépenses prévues, et ce qui reste.
+struct MonthlyPlan: Equatable, Sendable {
+    /// Loyer mensuel (unités mineures), 0 si pas de loyer.
+    var rent: Int64 = 0
+    /// Loyer payé en une fois pour l'année : RISE le met alors en réserve chaque mois.
+    var rentPaidYearly = false
+    var expenses: [PlannedExpense] = []
+
+    var filledExpenses: [PlannedExpense] { expenses.filter { $0.amount > 0 } }
+
+    /// Total prévu chaque mois, loyer compris (mis en réserve ou payé).
+    var monthlyTotal: Int64 { rent + filledExpenses.reduce(0) { $0 + $1.amount } }
+
+    /// Ce qui reste du revenu une fois les dépenses prévues payées (négatif si le plan dépasse le revenu).
+    func remaining(income: Int64) -> Int64? {
+        income > 0 ? income - monthlyTotal : nil
+    }
+
+    var isEmpty: Bool { rent == 0 && filledExpenses.isEmpty }
+}
+
 /// Phrases de RISE, selon le ton choisi.
 enum AssistantVoice {
     static let intro = "Salut, je suis RISE, ton partenaire financier. Je suis là pour t'aider à réaliser ce qui compte vraiment pour toi."
@@ -98,10 +223,51 @@ enum AssistantVoice {
     static let costQuestion = "Combien coûte ce rêve, à peu près ? Et pour quand le veux-tu ? Une estimation suffit."
     static let photoQuestion = "Ajoute une photo de ton rêve : je te la montrerai chaque fois qu'une envie de dépenser arrivera."
     static let incomeQuestion = "Combien gagnes-tu par mois, à peu près ? Ça reste uniquement sur ton iPhone."
-    static let budgetQuestion = "Je te prépare un budget de départ ? Tu pourras tout ajuster ensuite."
+    static let jobQuestion = "Qu'est-ce que tu fais dans la vie ?"
+    static let paydayQuestion = "Quel jour tombe ta paie ? Ce jour-là, je serai là pour t'aider à tenir bon et à mettre de côté d'abord."
+    static let expensesQuestion = "Dernière étape importante : listons tes dépenses prévues chaque mois. Loyer, nourriture, transport… Remplis seulement ce qui te concerne, une fois pour toutes."
     static let habitQuestion = "Y a-t-il une habitude qui te coûte de l'argent ? Paris, alcool, tabac, achats… Ici, pas de jugement."
-    static let nameQuestion = "Et toi, comment tu t'appelles ?"
+    static let nameQuestion = "Pour commencer, comment tu t'appelles ?"
     static let toneQuestion = "Dernière chose : comment veux-tu que je te parle ?"
+
+    static func nameReaction(_ name: String, tone: AssistantTone) -> String {
+        let who = name.isEmpty ? "" : ", \(name)"
+        return switch tone {
+        case .gentle: "Enchanté\(who). Maintenant, dis-moi : qu'est-ce que tu veux accomplir le plus dans ta vie ?"
+        case .direct: "Ok\(who). Parlons de ce qui compte : qu'est-ce que tu veux accomplir le plus dans ta vie ?"
+        }
+    }
+
+    /// Message « Tiens bon » du jour de paie.
+    static func payday(name: String, tone: AssistantTone) -> String {
+        let who = name.isEmpty ? "" : ", \(name)"
+        return switch tone {
+        case .gentle: "C'est jour de paie\(who). Tiens bon aujourd'hui : ton rêve passe en premier, avant toute envie."
+        case .direct: "Jour de paie\(who). C'est aujourd'hui que tout se joue : pas de pari, pas d'achat sur un coup de tête. Ton rêve d'abord."
+        }
+    }
+
+    /// Bilan des dépenses prévues. Tous les montants viennent de MonthlyPlan.
+    static func expensesSummary(_ plan: MonthlyPlan, income: Int64, tone: AssistantTone, currency: Currency) -> String {
+        guard !plan.isEmpty else {
+            return "Pas de souci, tu pourras ajouter tes dépenses prévues plus tard dans Argent > Budgets."
+        }
+        var text = "Tu prévois \(MoneyFormatter.string(plan.monthlyTotal, currency: currency)) de dépenses par mois"
+        if plan.rent > 0 && plan.rentPaidYearly {
+            text += ", dont \(MoneyFormatter.string(plan.rent, currency: currency)) mis en réserve pour le loyer annuel"
+        }
+        text += "."
+        if let remaining = plan.remaining(income: income) {
+            if remaining >= 0 {
+                text += " Il te reste \(MoneyFormatter.string(remaining, currency: currency)) pour ton rêve et le reste."
+            } else {
+                text += tone == .direct
+                    ? " Attention : ça dépasse ton revenu de \(MoneyFormatter.string(-remaining, currency: currency)). Il faudra couper quelque part."
+                    : " Ça dépasse ton revenu de \(MoneyFormatter.string(-remaining, currency: currency)) : on regardera ensemble où alléger."
+            }
+        }
+        return text
+    }
 
     static func dreamReaction(_ dream: String, tone: AssistantTone) -> String {
         switch tone {
@@ -113,7 +279,7 @@ enum AssistantVoice {
     static func greeting(name: String, tone: AssistantTone) -> String {
         let who = name.isEmpty ? "" : ", \(name)"
         return switch tone {
-        case .gentle: "Enchanté\(who). Je serai là chaque fois que tu en auras besoin."
+        case .gentle: "Merci\(who). Je serai là chaque fois que tu en auras besoin."
         case .direct: "Ok\(who). On va bosser ensemble, et je ne te lâcherai pas."
         }
     }

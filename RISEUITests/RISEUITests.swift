@@ -66,10 +66,15 @@ final class RISEUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(thousands).\(units)\\b.*")).firstMatch
     }
 
-    /// Premier lancement : RISE pose ses questions, en commençant par le rêve, puis affiche le plan.
+    /// Premier lancement complet en une fois : prénom, rêve, métier, revenu, jour de paie,
+    /// habitudes, dépenses du mois, ton, puis le plan.
     func testAssistantOnboardingBuildsLifePlan() {
         launch(onboarded: false)
-        require(app.staticTexts["Dis-moi : qu'est-ce que tu veux accomplir le plus dans ta vie ?"], "RISE doit commencer par le rêve")
+        require(app.staticTexts["Pour commencer, comment tu t'appelles ?"], "RISE doit commencer par le prénom")
+        app.textFields["Ton prénom"].firstMatch.waitAndTap()
+        app.typeText("Awa")
+        app.buttons["Envoyer"].waitAndTap()
+        require(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Awa' AND label CONTAINS 'accomplir'")).firstMatch, "RISE doit appeler la personne par son prénom")
         app.buttons["Ouvrir mon commerce"].waitAndTap()
 
         let cost = app.textFields["Coût du rêve"].firstMatch
@@ -78,14 +83,24 @@ final class RISEUITests: XCTestCase {
         app.buttons["3 ans"].waitAndTap()
         app.buttons["Continuer"].waitAndTap()
         app.buttons["Plus tard"].waitAndTap()
+        app.buttons["Salarié(e)"].waitAndTap()
 
         let income = app.textFields["Revenu mensuel"].firstMatch
         income.waitAndTap()
         for digit in "500000" { app.typeText(String(digit)); usleep(150_000) }
         app.buttons["Continuer"].waitAndTap()
-        app.buttons["Oui, prépare-moi un budget"].waitAndTap()
+        require(app.staticTexts[AssistantText.paydayQuestion], "Une personne salariée doit donner son jour de paie")
+        app.buttons["Continuer"].waitAndTap()
         app.buttons["Non, aucune"].waitAndTap()
-        app.buttons["Passer"].waitAndTap()
+
+        // Dépenses du mois : loyer 100 000 et alimentation 150 000, il reste 250 000.
+        app.textFields["Loyer par mois"].firstMatch.waitAndTap()
+        for digit in "100000" { app.typeText(String(digit)); usleep(150_000) }
+        app.textFields["Montant : Alimentation"].firstMatch.waitAndTap()
+        for digit in "150000" { app.typeText(String(digit)); usleep(150_000) }
+        require(amountText("250", "000"), "Le reste du revenu doit être calculé")
+        app.buttons["Continuer"].waitAndTap()
+        require(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tu prévois' AND label CONTAINS '250'")).firstMatch, "RISE doit résumer les dépenses prévues")
         app.buttons["Franc et direct"].waitAndTap()
 
         // 3 000 000 sur 36 mois = 83 334 par mois, soit 17 % d'un revenu de 500 000.
@@ -97,17 +112,18 @@ final class RISEUITests: XCTestCase {
     }
 
     /// Premier lancement avec une habitude : après les 4 questions, « Continuer » mène au résumé,
-    /// puis la conversation reprend (prénom, ton, plan) jusqu'à l'accueil.
+    /// puis la conversation reprend (dépenses du mois, ton, plan) jusqu'à l'accueil.
     func testOnboardingWithHabitContinuesToPlan() {
         launch(onboarded: false)
+        app.buttons["Passer"].waitAndTap()
         app.buttons["Voyager"].waitAndTap()
         app.textFields["Coût du rêve"].firstMatch.waitAndTap()
         for digit in "600000" { app.typeText(String(digit)); usleep(150_000) }
         app.buttons["1 an"].waitAndTap()
         app.buttons["Continuer"].waitAndTap()
         app.buttons["Plus tard"].waitAndTap()
+        app.buttons["Étudiant(e)"].waitAndTap()
         app.buttons["Je préfère ne pas le dire"].waitAndTap()
-        app.buttons["Non, je le ferai moi-même"].waitAndTap()
         app.buttons["Oui, j'en ai une"].waitAndTap()
 
         button(containing: "Paris sportifs").waitAndTap()
@@ -126,7 +142,7 @@ final class RISEUITests: XCTestCase {
         require(app.buttons["Commencer mon parcours"], "« Continuer » doit mener au résumé")
         app.buttons["Commencer mon parcours"].waitAndTap()
 
-        app.buttons["Passer"].waitAndTap()
+        app.buttons["Je le ferai plus tard"].waitAndTap()
         app.buttons["Doux et bienveillant"].waitAndTap()
         app.buttons["C'est parti"].waitAndTap()
         require(app.staticTexts["Reste à dépenser ce mois"], "L'accueil doit s'afficher")
@@ -238,4 +254,9 @@ extension XCUIElement {
         XCTAssertTrue(waitForExistence(timeout: timeout), "Élément introuvable : \(self)", file: file, line: line)
         tap()
     }
+}
+
+/// Phrases de RISE vérifiées par les tests d'interface (la cible de test ne voit pas le code de l'app).
+private enum AssistantText {
+    static let paydayQuestion = "Quel jour tombe ta paie ? Ce jour-là, je serai là pour t'aider à tenir bon et à mettre de côté d'abord."
 }

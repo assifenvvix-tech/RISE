@@ -100,4 +100,59 @@ enum SeedDataService {
         UserDefaults.standard.set(Int(exampleIncome * factor), forKey: SettingsKey.plannedMonthlyIncome)
         try context.save()
     }
+
+    /// Applique au mois courant les dépenses prévues données à l'inscription (montants en unités mineures).
+    /// Le loyer devient une ligne « Logement », ou une réserve « Loyer annuel » s'il est payé en une fois pour l'année.
+    /// Les catégories manquantes (ex. « Aide à la famille », lignes ajoutées à la main) sont créées.
+    static func applyMonthlyPlan(_ plan: MonthlyPlan, in context: ModelContext, now: Date = .now, calendar: Calendar = .rise) throws {
+        try seedCategoriesIfNeeded(in: context)
+        var categories = try context.fetch(FetchDescriptor<BudgetCategory>())
+        let month = calendar.monthKey(for: now)
+
+        func category(named name: String, symbol: String) -> BudgetCategory {
+            if let found = categories.first(where: { $0.kind == .expense && $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                return found
+            }
+            let order = (categories.map(\.sortOrder).max() ?? 0) + 1
+            let color: CategoryColorToken = name == PlannedExpense.familyCategory ? .coral : .slate
+            let created = BudgetCategory(name: name, symbolName: symbol, color: color, kind: .expense, sortOrder: order)
+            context.insert(created)
+            categories.append(created)
+            return created
+        }
+
+        func setLine(_ amount: Int64, for category: BudgetCategory) {
+            if let existing = (category.budgetLines ?? []).first(where: { $0.startMonth == month }) {
+                existing.amount = amount
+            } else {
+                context.insert(BudgetLine(amount: amount, startMonth: month, category: category))
+            }
+        }
+
+        for expense in plan.filledExpenses {
+            let name = expense.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            setLine(expense.amount, for: category(named: name, symbol: expense.symbol))
+        }
+
+        if plan.rent > 0 {
+            if plan.rentPaidYearly {
+                let exists = try context.fetch(FetchDescriptor<Provision>()).contains { $0.name == "Loyer annuel" && !$0.isArchived }
+                if !exists {
+                    let rent = Provision(
+                        name: "Loyer annuel", symbolName: "house",
+                        totalAmount: plan.rent * 12, monthlyAmount: plan.rent,
+                        dueDate: calendar.date(byAdding: .year, value: 1, to: calendar.startOfMonth(for: now)),
+                        recurrence: .yearly, startMonth: month
+                    )
+                    // Mis de côté automatiquement chaque mois : une confirmation de moins à faire.
+                    rent.autoDeposit = true
+                    context.insert(rent)
+                }
+            } else {
+                setLine(plan.rent, for: category(named: "Logement", symbol: "house"))
+            }
+        }
+        try context.save()
+    }
 }

@@ -28,6 +28,8 @@ struct HomeSnapshot: Equatable {
     var victories = VictorySummary(refusedCount: 0, keptAmount: 0)
     /// Envies mises en attente (règle des 24 heures).
     var waitingUrges: [WaitingUrgeItem] = []
+    /// Carte « Tiens bon » affichée le jour de paie et les deux jours suivants.
+    var payday: PaydayItem? = nil
 
     /// Montant consommé sur le budget du mois.
     var consumed: Int64 { currentSpending + provisionDeposits }
@@ -133,4 +135,13 @@ extension HomeSnapshot {
         ),
         victories: VictorySummary(refusedCount: 6, keptAmount: 85_000)
     )
+}
+
+/// Jour de paie en cours : RISE propose de mettre de côté pour le rêve avant tout le reste.
+struct PaydayItem: Equatable {
+    /// Jour de paie concerné (début de la période de trois jours).
+    var date: Date
+    /// Somme à mettre de côté ce mois-ci pour tenir la date du rêve (nil sans rêve daté).
+    var suggestedAmount: Int64?
+    var dreamName: String?
 }

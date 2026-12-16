@@ -8,6 +8,8 @@ struct NotificationSettingsView: View {
     @AppStorage(SettingsKey.budgetAlertsEnabled) private var budgetAlerts = true
     @AppStorage(SettingsKey.goalRemindersEnabled) private var goalReminders = true
     @AppStorage(SettingsKey.recoveryEncouragementEnabled) private var recoveryEncouragement = true
+    @AppStorage(SettingsKey.payday) private var payday = 0
+    @AppStorage(SettingsKey.paydayReminderEnabled) private var paydayReminder = true
 
     @State private var isAuthorized = true
 
@@ -50,6 +52,21 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text("L'alerte de dépense importante s'affiche directement dans RISE au moment de la saisie : règle-la dans Seuils d'alerte.")
             }
+            Section {
+                Picker("Jour de paie", selection: $payday) {
+                    Text(Payday.label(0)).tag(0)
+                    ForEach(Payday.choices, id: \.self) { Text(Payday.label($0)).tag($0) }
+                }
+                if payday > 0 {
+                    Toggle("« Tiens bon » le jour de paie (8 h)", isOn: $paydayReminder)
+                }
+            } header: {
+                Text("Jour de paie")
+            } footer: {
+                Text(payday > 28
+                     ? "iOS ne sait pas répéter « le dernier jour du mois » : le rappel arrive le 28. La carte « Tiens bon » s'affiche sur l'accueil le jour même."
+                     : "Ce jour-là, RISE t'aide à tenir bon et te propose de mettre de côté pour ton rêve d'abord.")
+            }
         }
         .navigationTitle("Rappels et notifications")
         .navigationBarTitleDisplayMode(.inline)
@@ -59,6 +76,8 @@ struct NotificationSettingsView: View {
         .onChange(of: weeklyReview) { _, _ in update() }
         .onChange(of: goalReminders) { _, _ in update() }
         .onChange(of: recoveryEncouragement) { _, _ in update() }
+        .onChange(of: payday) { _, _ in update() }
+        .onChange(of: paydayReminder) { _, _ in update() }
     }
 
     private func refresh() async {

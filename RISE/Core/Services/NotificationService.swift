@@ -13,6 +13,8 @@ enum NotificationService {
         static let budgetPrefix = "rise.budget."
         /// Relance de la règle des 24 heures (« rise.wait.<uuid> »).
         static let waitPrefix = "rise.wait."
+        /// « Tiens bon » du jour de paie.
+        static let payday = "rise.payday"
     }
 
     private static var center: UNUserNotificationCenter { .current() }
@@ -33,7 +35,7 @@ enum NotificationService {
 
     /// Recalcule toutes les notifications programmées selon les réglages.
     static func reschedule() async {
-        let identifiers = [Identifier.dailyReminder, Identifier.weeklyReview, Identifier.goalReminder]
+        let identifiers = [Identifier.dailyReminder, Identifier.weeklyReview, Identifier.goalReminder, Identifier.payday]
             + (1...7).map { Identifier.recoveryPrefix + "\($0)" }
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         guard await isAuthorized() else { return }
@@ -78,6 +80,21 @@ enum NotificationService {
                 title: "Nouveau mois, nouveaux versements",
                 body: "Pense à alimenter tes objectifs d'épargne et tes réserves.",
                 components: DateComponents(day: 1, hour: 9, minute: 0)
+            ))
+        }
+        let payday = defaults.integer(forKey: SettingsKey.payday)
+        if (1...31).contains(payday), defaults.object(forKey: SettingsKey.paydayReminderEnabled) as? Bool ?? true {
+            let name = defaults.string(forKey: SettingsKey.userName) ?? ""
+            let tone = defaults.string(forKey: SettingsKey.assistantTone).flatMap(AssistantTone.init(rawValue:)) ?? .gentle
+            let day = Payday.notificationDay(payday)
+            result.append(Planned(
+                id: Identifier.payday,
+                // Les paies du 29 au 31 sont annoncées le 28 : iOS ne sait pas répéter « le dernier jour du mois ».
+                title: day == payday ? "Jour de paie : tiens bon" : "Ta paie arrive : tiens bon",
+                body: day == payday
+                    ? AssistantVoice.payday(name: name, tone: tone) + " Ouvre RISE pour mettre de côté d'abord."
+                    : "Ta paie arrive dans quelques jours\(name.isEmpty ? "" : ", \(name)"). Prépare-toi à tenir bon : ton rêve d'abord.",
+                components: DateComponents(day: day, hour: 8, minute: 0)
             ))
         }
         if defaults.object(forKey: SettingsKey.recoveryEncouragementEnabled) as? Bool ?? true {

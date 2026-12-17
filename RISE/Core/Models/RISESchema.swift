@@ -13,7 +13,7 @@ enum RISESchemaV1: VersionedSchema {
         [
             BudgetCategory.self, LedgerEntry.self, BudgetLine.self, Provision.self,
             SavingsGoal.self, AlertRule.self, AlertDecision.self, RecoveryPlan.self, UrgeLog.self,
-            SpendingUrge.self,
+            SpendingUrge.self, VaultDeposit.self,
         ]
     }
 }

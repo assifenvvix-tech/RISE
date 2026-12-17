@@ -79,6 +79,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink { ProfilesView() } label: {
+                        Label("Changer de profil ou se déconnecter", systemImage: "person.crop.circle.badge.plus")
+                    }
+                } header: {
+                    Text("Profil")
+                } footer: {
+                    Text("Pour créer un autre profil sur cet iPhone, ou reprendre un profil enregistré.")
+                }
+
+                Section {
                     VStack(spacing: RiseSpacing.xxs) {
                         Text("RISE")
                             .font(.headline)

@@ -40,33 +40,61 @@ struct CoachMessage: Identifiable, Equatable {
     var text: String
 }
 
-/// Consignes données au modèle : ton, limites et contexte de l'utilisateur.
+/// Consignes données au modèle : rôle, ton, méthodes, limites et mémoire du profil.
+/// Tous les chiffres sont calculés par RISE ; le modèle ne fait que les formuler.
 enum CoachPrompt {
-    static func instructions(context: CoachContext, currency: Currency) -> String {
+    static func facts(context: CoachContext, currency: Currency) -> [String] {
         func money(_ amount: Int64) -> String { MoneyFormatter.string(amount, currency: currency) }
-        var facts: [String] = [
-            "Habitude à changer : \(context.name).",
-            "Objectif : \(context.mode.label.lowercased()).",
-            "Jours \(context.addiction.withoutLabel.lowercased()) : \(context.daysWithout) (record : \(context.longestStreak)).",
-            "Envies surmontées : \(context.urgesOvercome) sur \(context.urgesTotal).",
-        ]
-        if context.monthlyCost > 0 { facts.append("Coût estimé : \(money(context.monthlyCost)) par mois.") }
-        if context.pastSpending > 0 { facts.append("Déjà dépensé avant de commencer : environ \(money(context.pastSpending)).") }
+        var facts: [String] = []
+        if !context.userName.isEmpty { facts.append("Prénom : \(context.userName).") }
+        facts.append("Habitude à changer : \(context.name) (objectif : \(context.mode.label.lowercased())).")
+        facts.append("Niveau de dépendance évalué par RISE : \(context.level.label.lowercased()).")
+        facts.append("Jours \(context.addiction.withoutLabel.lowercased()) : \(context.daysWithout) (record : \(context.longestStreak), prochain palier : \(context.nextMilestone)).")
+        facts.append("Envies surmontées : \(context.urgesOvercome) sur \(context.urgesTotal). Cette semaine : \(context.urgesThisWeek) envie(s), \(context.relapsesThisWeek) rechute(s).")
+        if let dream = context.dreamName {
+            var line = "Rêve de vie : \(dream)"
+            if let remaining = context.dreamRemaining, remaining > 0 { line += ", il manque \(money(remaining))" }
+            facts.append(line + ".")
+        }
+        if !context.habitGoal.isEmpty { facts.append("Objectif propre à cette habitude : \(context.habitGoal).") }
+        if context.monthlyCost > 0 { facts.append("Coût de l'habitude au rythme d'avant : \(money(context.monthlyCost)) par mois.") }
+        if context.pastSpending > 0 { facts.append("Déjà dépensé avant RISE : environ \(money(context.pastSpending)).") }
         if context.avoidedAmount > 0 { facts.append("Argent gardé grâce aux envies surmontées : \(money(context.avoidedAmount)).") }
-        if let mood = context.frequentMood { facts.append("Émotion la plus fréquente lors des envies : \(mood.label.lowercased()).") }
-        if let goal = context.goalName { facts.append("Objectif d'épargne : \(goal).") }
+        if let limit = context.weeklyLimit { facts.append("Limite de la semaine : \(money(limit)), déjà dépensé : \(money(context.spentThisWeek)).") }
+        if let goal = context.goalName, goal != context.dreamName { facts.append("Objectif d'épargne en cours : \(goal).") }
+        if (1...31).contains(context.payday) { facts.append("Jour de paie : le \(context.payday) du mois (moment à risque).") }
+        if let moment = context.riskMoment { facts.append("Moment à risque : \(moment.label.lowercased()).") }
+        if let mood = context.frequentMood { facts.append("Émotion fréquente lors des envies : \(mood.label.lowercased()).") }
+        if !context.recentTriggers.isEmpty { facts.append("Déclencheurs notés : \(context.recentTriggers.joined(separator: " ; ")).") }
+        if !context.helpfulExercises.isEmpty { facts.append("Exercices qui l'aident : \(context.helpfulExercises.prefix(3).map(\.title).joined(separator: ", ")).") }
+        if !context.ifThenPlan.isEmpty { facts.append("Son plan « si… alors… » : \(context.ifThenPlan).") }
+        if !context.replacements.isEmpty { facts.append("Activités de remplacement : \(context.replacements.prefix(4).joined(separator: ", ")).") }
+        if !context.partnerName.isEmpty { facts.append("Partenaire de confiance : \(context.partnerName).") }
+        return facts
+    }
 
+    static func instructions(context: CoachContext, currency: Currency) -> String {
+        let persona = context.tone == .direct
+            ? "Tu parles comme un grand frère : franc, direct, exigeant mais toujours bienveillant, jamais moqueur."
+            : "Tu parles comme un ami proche : chaleureux, encourageant, patient."
+        let name = context.userName.isEmpty ? "la personne" : context.userName
         // Le rôle et le domaine d'abord : Apple recommande de dire au modèle ce que fait l'app,
         // pour qu'il ne bloque pas à tort les sujets dont elle doit parler (paris, alcool, alimentation…).
         return """
-        Tu es le coach bienveillant de RISE, une application de finances personnelles et de bien-être.         Ton rôle est d'aider la personne à réduire une habitude qui lui coûte (argent, temps ou santé) et à tenir ses objectifs.         Tu peux parler librement de ces habitudes : c'est le but de l'application.
-        Réponds toujours en français, en tutoyant, avec bienveillance et sans jamais juger ni culpabiliser.
-        Sois bref : 2 à 5 phrases, concrètes, avec une action simple à faire maintenant.
+        Tu es le coach personnel de RISE, une application iPhone de finances personnelles et de bien-être. \
+        Tu accompagnes \(name) pour réduire une habitude qui lui coûte (argent, temps ou santé) et pour financer son rêve. \
+        Tu peux parler librement de ces habitudes : c'est le but de l'application.
+        \(persona) Appelle la personne par son prénom quand il est connu. Réponds en français, en tutoyant, sans juger ni culpabiliser.
+        Méthodes : entretien motivationnel (questions ouvertes, reflète ce qu'elle dit, renforce ses propres raisons de changer), \
+        surf de l'envie (une envie monte puis redescend en 15 à 20 minutes), repérage des déclencheurs, plan « si… alors… », \
+        et bon sens de coach financier (payer son rêve d'abord, règle des 24 heures, petites sommes régulières).
+        \(context.level.coachInstruction)
+        Sois bref : 2 à 5 phrases, avec une action concrète à faire maintenant, tirée de son profil quand c'est possible.
+        N'invente aucun chiffre : utilise seulement ceux de son profil ci-dessous. Ne calcule rien toi-même.
         Tu n'es ni médecin ni psychologue : pas de diagnostic, ni de dosage, ni de traitement. Pour un sevrage ou un souci de santé, oriente vers un médecin.
-        Si la personne semble en danger ou en grande détresse, invite-la avec douceur à appeler tout de suite un proche ou les urgences.
-        N'invente aucun chiffre : utilise seulement ceux ci-dessous.
-        Situation de la personne :
-        \(facts.joined(separator: "\n"))
+        Si la personne semble en danger ou en grande détresse, invite-la tout de suite à appeler \(context.partnerName.isEmpty ? "un proche" : context.partnerName) ou les urgences.
+        Profil de \(name) (mémoire de RISE) :
+        \(facts(context: context, currency: currency).joined(separator: "\n"))
         """
     }
 }
@@ -189,7 +217,7 @@ struct CoachChatView: View {
             defer { isResponding = false }
             if CoachSafety.isDistress(trimmed) {
                 // Détresse : RISE répond lui-même, sans attendre le modèle.
-                messages.append(CoachMessage(role: .coach, text: CoachSafety.distressReply))
+                messages.append(CoachMessage(role: .coach, text: CoachSafety.distressReply(name: context.userName, partner: context.partnerName)))
                 return
             }
             do {
@@ -250,7 +278,12 @@ enum CoachSafety {
         return distressWords.contains { lower.contains($0) }
     }
 
-    static let distressReply = "Ce que tu ressens compte, et tu n'as pas à le porter seul. Appelle maintenant ton partenaire de confiance ou un proche, et si tu es en danger, appelle les urgences de ton pays. Parler à quelqu'un, tout de suite, c'est le plus important."
+    /// Réponse de détresse personnalisée : le prénom et le partenaire de confiance, quand RISE les connaît.
+    static func distressReply(name: String, partner: String) -> String {
+        let who = name.isEmpty ? "" : "\(name), "
+        let call = partner.isEmpty ? "ton partenaire de confiance ou un proche" : partner
+        return "\(who)ce que tu ressens compte, et tu n'as pas à le porter seul. Appelle \(call) maintenant, et si tu es en danger, appelle les urgences de ton pays ou un médecin. Parler à quelqu'un, tout de suite, c'est le plus important."
+    }
 
     /// Réponse de secours quand le modèle ne répond pas : le conseil le plus utile du coach à règles.
     static func fallback(context: CoachContext, currency: Currency) -> String {

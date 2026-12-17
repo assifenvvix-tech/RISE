@@ -48,7 +48,7 @@ struct NotificationSettingsView: View {
                 Toggle("Bilan de la semaine (dimanche 18 h)", isOn: $weeklyReview)
                 Toggle("Dépassement d'un budget", isOn: $budgetAlerts)
                 Toggle("Rappel des objectifs (le 1er du mois)", isOn: $goalReminders)
-                Toggle("Encouragements Recovery (19 h 30)", isOn: $recoveryEncouragement)
+                Toggle("Encouragements (19 h 30) et bilan du soir (21 h 30)", isOn: $recoveryEncouragement)
             } footer: {
                 Text("L'alerte de dépense importante s'affiche directement dans RISE au moment de la saisie : règle-la dans Seuils d'alerte.")
             }

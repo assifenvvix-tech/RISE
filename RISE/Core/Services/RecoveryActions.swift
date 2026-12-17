@@ -126,3 +126,161 @@ enum RecoveryActions {
         if context.hasChanges { try context.save() }
     }
 }
+
+extension RecoveryActions {
+    /// Réévalue, une fois par semaine, le niveau de dépendance de chaque habitude suivie.
+    /// Renvoie vrai si au moins un niveau a été recalculé.
+    @MainActor
+    @discardableResult
+    static func reassessLevels(in context: ModelContext, now: Date = .now) throws -> Bool {
+        let plans = try context.fetch(FetchDescriptor<RecoveryPlan>())
+        guard plans.contains(where: { DependencyAssessor.isDue(lastAssessed: $0.levelAssessedAt, now: now) }) else { return false }
+        let entries = try context.fetch(FetchDescriptor<LedgerEntry>())
+        let urges = try context.fetch(FetchDescriptor<UrgeLog>())
+        let builder = SnapshotBuilder()
+        for plan in plans where DependencyAssessor.isDue(lastAssessed: plan.levelAssessedAt, now: now) {
+            let snapshot = builder.recovery(entries: entries, urges: urges, plan: plan, now: now)
+            let level = builder.dependencyLevel(plan: plan, entries: entries, urges: urges, daysWithout: snapshot.summary.daysWithoutBet, now: now)
+            plan.previousLevelRaw = plan.levelRaw
+            plan.level = level
+            plan.levelAssessedAt = now
+        }
+        try context.save()
+        return true
+    }
+}
+
+// MARK: - Coffre « Mettre à l'abri » (simulé : RISE ne détient aucun argent)
+
+/// Résumé du coffre.
+struct VaultSummary: Equatable, Sendable {
+    var locked: Int64
+    var available: Int64
+    var nextUnlock: Date?
+    var count: Int
+
+    static let empty = VaultSummary(locked: 0, available: 0, nextUnlock: nil, count: 0)
+}
+
+@MainActor
+enum VaultActions {
+    /// Met une somme à l'abri : RISE l'enregistre comme versement d'épargne (elle sort du « reste à vivre »)
+    /// et la marque verrouillée jusqu'à la date choisie.
+    @discardableResult
+    static func putAside(amount: Int64, lock: VaultLock, dreamDate: Date?, source: VaultSource, note: String = "",
+                         in context: ModelContext, now: Date = .now) -> VaultDeposit {
+        let unlock = lock.unlockDate(from: now, dreamDate: dreamDate)
+        let title = "Coffre : à l'abri jusqu'au \(unlock.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "fr_FR"))))"
+        let entry = LedgerEntry(amount: amount, kind: .savingDeposit, date: now, title: title)
+        context.insert(entry)
+        let deposit = VaultDeposit(amount: amount, lock: lock, unlockDate: unlock, source: source, note: note, date: now)
+        deposit.entryID = entry.uuid
+        context.insert(deposit)
+        try? context.save()
+        return deposit
+    }
+
+    /// Récupère une somme du coffre (retrait d'épargne).
+    static func withdraw(_ deposit: VaultDeposit, in context: ModelContext, now: Date = .now) {
+        guard deposit.withdrawnAt == nil else { return }
+        context.insert(LedgerEntry(amount: deposit.amount, kind: .savingWithdrawal, date: now, title: "Coffre : somme récupérée"))
+        deposit.withdrawnAt = now
+        try? context.save()
+    }
+
+    nonisolated static func summary(_ deposits: [VaultDeposit], now: Date = .now) -> VaultSummary {
+        let active = deposits.filter { $0.withdrawnAt == nil }
+        let locked = active.filter { $0.unlockDate > now }
+        return VaultSummary(
+            locked: locked.reduce(Int64(0)) { $0 + $1.amount },
+            available: active.filter { $0.unlockDate <= now }.reduce(Int64(0)) { $0 + $1.amount },
+            nextUnlock: locked.map(\.unlockDate).min(),
+            count: active.count
+        )
+    }
+}
+
+// MARK: - « Faire grandir » (simulation pédagogique, aucun placement réel)
+
+/// Profils proposés : volontairement prudents. Pas de profil « dynamique » : il ressemblerait trop à un pari.
+enum GrowthProfile: String, CaseIterable, Identifiable, Sendable {
+    case prudent, balanced
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .prudent: "Prudent"
+        case .balanced: "Équilibré"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .prudent: "Surtout des obligations et de l'épargne sûre, un peu d'actions. Ça monte lentement, ça baisse peu."
+        case .balanced: "Moitié actions, moitié obligations, très diversifié. Ça peut baisser certaines années : il faut tenir dans la durée."
+        }
+    }
+
+    /// Hypothèses annuelles (bas, central, haut), en pourcentage. Ce sont des hypothèses, pas des promesses.
+    var yearlyRates: (low: Double, mid: Double, high: Double) {
+        switch self {
+        case .prudent: return (low: 0.01, mid: 0.03, high: 0.05)
+        case .balanced: return (low: -0.01, mid: 0.05, high: 0.08)
+        }
+    }
+}
+
+/// Projection d'une simulation.
+struct GrowthProjection: Equatable, Sendable {
+    var invested: Int64
+    var low: Int64
+    var mid: Int64
+    var high: Int64
+}
+
+enum GrowthSimulator {
+    static let minimumYears = 1
+    static let maximumYears = 20
+
+    /// Projection d'un versement de départ et d'un versement mensuel, avec intérêts composés mensuels.
+    static func project(initial: Int64, monthly: Int64, years: Int, profile: GrowthProfile) -> GrowthProjection {
+        let months = max(min(years, maximumYears), minimumYears) * 12
+        func value(_ yearly: Double) -> Int64 {
+            let rate = pow(1 + yearly, 1.0 / 12.0) - 1
+            var total = Double(initial)
+            for _ in 0..<months { total = total * (1 + rate) + Double(monthly) }
+            return Int64(total.rounded())
+        }
+        let rates = profile.yearlyRates
+        return GrowthProjection(invested: initial + monthly * Int64(months), low: value(rates.low), mid: value(rates.mid), high: value(rates.high))
+    }
+}
+
+/// Accès à « Faire grandir » : pour les jeux d'argent et les paris, seulement après plusieurs mois de stabilité,
+/// et jamais tant qu'une dépendance est forte.
+enum GrowthGate {
+    static let requiredStableDays = 90
+
+    enum Status: Equatable, Sendable {
+        case open
+        case locked(reason: String, daysLeft: Int?)
+    }
+
+    struct Habit: Equatable, Sendable {
+        var addiction: AddictionKind
+        var daysWithout: Int
+        var level: DependencyLevel?
+    }
+
+    static func status(habits: [Habit]) -> Status {
+        if habits.contains(where: { $0.level == .severe }) {
+            return .locked(reason: "Ta dépendance est encore forte. On stabilise d'abord : le coffre « Mettre à l'abri » protège ton argent sans risque.", daysLeft: nil)
+        }
+        let gamblers = habits.filter { $0.addiction == .sportsBetting || $0.addiction == .gambling }
+        if let shortest = gamblers.map(\.daysWithout).min(), shortest < requiredStableDays {
+            return .locked(reason: "La Bourse monte et descend : pour quelqu'un qui sort des paris, ça peut réveiller l'envie de jouer. RISE l'ouvre après \(requiredStableDays) jours sans jeu.", daysLeft: requiredStableDays - shortest)
+        }
+        return .open
+    }
+}

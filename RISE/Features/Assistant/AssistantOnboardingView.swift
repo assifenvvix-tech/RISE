@@ -49,6 +49,8 @@ struct AssistantOnboardingView: View {
     @State private var monthlyPlan = MonthlyPlan()
     @State private var nameDraft = ""
     @State private var isFinishing = false
+    @State private var isChoosingProfile = false
+    @State private var hasSavedProfiles = false
 
     private var currency: Currency { Currency.with(code: currencyCode) }
     private var tone: AssistantTone { AssistantTone(rawValue: toneRaw) ?? .gentle }
@@ -114,7 +116,15 @@ struct AssistantOnboardingView: View {
             Spacer()
             if mode == .dreamOnly {
                 Button("Fermer") { dismiss() }
+            } else if step == .name && hasSavedProfiles {
+                // Après une déconnexion : reprendre un profil enregistré sur cet iPhone.
+                Button("Reprendre un profil") { isChoosingProfile = true }
+                    .font(.subheadline)
             }
+        }
+        .onAppear { hasSavedProfiles = mode == .full && !ProfileStore.list().isEmpty }
+        .sheet(isPresented: $isChoosingProfile) {
+            NavigationStack { ProfilesView() }
         }
         .padding(.horizontal, RiseSpacing.m)
         .padding(.vertical, RiseSpacing.s)

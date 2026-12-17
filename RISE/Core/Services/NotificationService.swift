@@ -15,6 +15,8 @@ enum NotificationService {
         static let waitPrefix = "rise.wait."
         /// « Tiens bon » du jour de paie.
         static let payday = "rise.payday"
+        /// Bilan du soir (1.4).
+        static let evening = "rise.evening"
     }
 
     private static var center: UNUserNotificationCenter { .current() }
@@ -35,7 +37,7 @@ enum NotificationService {
 
     /// Recalcule toutes les notifications programmées selon les réglages.
     static func reschedule() async {
-        let identifiers = [Identifier.dailyReminder, Identifier.weeklyReview, Identifier.goalReminder, Identifier.payday]
+        let identifiers = [Identifier.dailyReminder, Identifier.weeklyReview, Identifier.goalReminder, Identifier.payday, Identifier.evening]
             + (1...7).map { Identifier.recoveryPrefix + "\($0)" }
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         guard await isAuthorized() else { return }
@@ -98,6 +100,13 @@ enum NotificationService {
             ))
         }
         if defaults.object(forKey: SettingsKey.recoveryEncouragementEnabled) as? Bool ?? true {
+            let name = defaults.string(forKey: SettingsKey.userName) ?? ""
+            result.append(Planned(
+                id: Identifier.evening,
+                title: "Ton bilan du soir",
+                body: "\(name.isEmpty ? "Ta" : "\(name), ta") journée en un coup d'œil : ce que tu as tenu, ce que tu as gardé. Ouvre RISE.",
+                components: DateComponents(hour: 21, minute: 30)
+            ))
             for (index, message) in encouragements.enumerated() {
                 // Un message par jour de la semaine (1 = dimanche … 7 = samedi), en début de soirée.
                 result.append(Planned(

@@ -95,3 +95,24 @@ L'app est remplacée et tes données sont conservées.
 
 Télécharge **RISE-projet-Xcode.zip** dans Releases, ouvre `RISE.xcodeproj` avec Xcode 16 ou plus récent,
 choisis ton équipe dans **Signing & Capabilities**, branche l'iPhone et clique ▶︎.
+
+## Version 1.4 : activer le blocage automatique des applis et sites (facultatif)
+
+Le blocage automatique (Recovery > Bloquer applis et sites) utilise l'API Temps d'écran d'Apple.
+Apple ne l'autorise qu'aux apps signées avec la capacité « Family Controls », réservée au
+programme développeur Apple payant (99 $ par an). Avec un compte gratuit, RISE affiche
+« Blocage automatique indisponible » et propose le guide manuel : tout le reste fonctionne.
+
+Avec un compte payant, dans Xcode :
+1. Sélectionne la cible RISE > Signing & Capabilities > « + Capability » > Family Controls.
+2. Choisis ton équipe payante dans « Team », puis lance l'app sur ton iPhone.
+3. Dans RISE : Recovery > Bloquer applis et sites > « Autoriser RISE à bloquer », puis choisis les applis.
+
+Pour publier sur l'App Store, Apple demande en plus une autorisation « Family Controls (Distribution) »
+à demander sur developer.apple.com.
+
+## Version 1.4 : changer de profil
+
+Paramètres > Profil > « Changer de profil ou se déconnecter ». Tu peux garder une copie du profil
+actuel sur l'iPhone (elle reste privée, dans le dossier de RISE) et la reprendre plus tard, depuis
+le même écran ou depuis le bouton « Reprendre un profil » du premier écran.

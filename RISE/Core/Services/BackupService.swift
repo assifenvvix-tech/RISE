@@ -52,6 +52,7 @@ struct RiseBackup: Codable, Equatable {
         // Ajouts 1.4.
         var goalTitle: String? = nil, goalPhotoData: Data? = nil, riskMomentRaw: String? = nil
         var replacementActivities: String? = nil, ifThenPlan: String? = nil
+        var levelRaw: String? = nil, previousLevelRaw: String? = nil, levelAssessedAt: Date? = nil
     }
 
     struct Urge: Codable, Equatable {
@@ -64,6 +65,12 @@ struct RiseBackup: Codable, Equatable {
     struct Spending: Codable, Equatable {
         var uuid: UUID, date: Date, label: String, amount: Int64, isNeed: Bool, outcomeRaw: String
         var decidedAt: Date?, remindAt: Date?, addictionRaw: String?
+    }
+
+    /// Ajouté en 1.4 (coffre « Mettre à l'abri »).
+    struct Vault: Codable, Equatable {
+        var uuid: UUID, date: Date, amount: Int64, unlockDate: Date, lockRaw: String, sourceRaw: String, note: String
+        var withdrawnAt: Date?, entryID: UUID?
     }
 
     var version: Int
@@ -81,6 +88,8 @@ struct RiseBackup: Codable, Equatable {
     var urges: [Urge]
     /// Ajouté en 1.3 (« J'ai envie de dépenser ») : absent des sauvegardes plus anciennes.
     var spendingUrges: [Spending]? = nil
+    /// Ajouté en 1.4 : absent des sauvegardes plus anciennes.
+    var vaultDeposits: [Vault]? = nil
 }
 
 extension RiseBackup {
@@ -99,6 +108,7 @@ extension RiseBackup {
         amounts += recoveryPlans.flatMap { [$0.weeklyLimit, $0.usualBetAmount, $0.spendingAmount ?? 0, $0.estimatedPastSpending ?? 0] }
         amounts += urges.map(\.avoidedAmount)
         amounts += (spendingUrges ?? []).map(\.amount)
+        amounts += (vaultDeposits ?? []).map(\.amount)
         guard amounts.allSatisfy({ (0...Self.maxAmount).contains($0) }) else { return false }
         guard entries.allSatisfy({ EntryKind(rawValue: $0.kindRaw) != nil }) else { return false }
         var ids: [UUID] = categories.map(\.uuid)
@@ -185,7 +195,8 @@ enum BackupService {
                       addictionRaw: $0.addictionRaw, customName: $0.customName, frequencyRaw: $0.frequencyRaw, spendingAmount: $0.spendingAmount,
                       spendingPeriodRaw: $0.spendingPeriodRaw, durationRaw: $0.durationRaw, estimatedPastSpending: $0.estimatedPastSpending, categoryID: $0.category?.uuid,
                       goalTitle: $0.goalTitle, goalPhotoData: $0.goalPhotoData, riskMomentRaw: $0.riskMomentRaw,
-                      replacementActivities: $0.replacementActivities, ifThenPlan: $0.ifThenPlan)
+                      replacementActivities: $0.replacementActivities, ifThenPlan: $0.ifThenPlan,
+                      levelRaw: $0.levelRaw, previousLevelRaw: $0.previousLevelRaw, levelAssessedAt: $0.levelAssessedAt)
             },
             urges: try context.fetch(FetchDescriptor<UrgeLog>()).map {
                 .init(uuid: $0.uuid, date: $0.date, intensity: $0.intensity, moodRaw: $0.moodRaw, trigger: $0.trigger, pauseCompleted: $0.pauseCompleted, alternative: $0.alternative, outcomeRaw: $0.outcomeRaw, avoidedAmount: $0.avoidedAmount, note: $0.note, planID: $0.plan?.uuid,
@@ -194,6 +205,10 @@ enum BackupService {
             spendingUrges: try context.fetch(FetchDescriptor<SpendingUrge>()).map {
                 .init(uuid: $0.uuid, date: $0.date, label: $0.label, amount: $0.amount, isNeed: $0.isNeed, outcomeRaw: $0.outcomeRaw,
                       decidedAt: $0.decidedAt, remindAt: $0.remindAt, addictionRaw: $0.addictionRaw)
+            },
+            vaultDeposits: try context.fetch(FetchDescriptor<VaultDeposit>()).map {
+                .init(uuid: $0.uuid, date: $0.date, amount: $0.amount, unlockDate: $0.unlockDate, lockRaw: $0.lockRaw,
+                      sourceRaw: $0.sourceRaw, note: $0.note, withdrawnAt: $0.withdrawnAt, entryID: $0.entryID)
             }
         )
     }
@@ -319,6 +334,9 @@ enum BackupService {
             plan.riskMomentRaw = item.riskMomentRaw ?? ""
             plan.replacementActivities = item.replacementActivities ?? ""
             plan.ifThenPlan = item.ifThenPlan ?? ""
+            plan.levelRaw = item.levelRaw ?? ""
+            plan.previousLevelRaw = item.previousLevelRaw ?? ""
+            plan.levelAssessedAt = item.levelAssessedAt
             context.insert(plan)
             plans[item.uuid] = plan
         }
@@ -339,6 +357,14 @@ enum BackupService {
             spending.addictionRaw = item.addictionRaw
             context.insert(spending)
         }
+        for item in backup.vaultDeposits ?? [] {
+            let deposit = VaultDeposit(amount: item.amount, lock: VaultLock(rawValue: item.lockRaw) ?? .hours48, unlockDate: item.unlockDate,
+                                       source: VaultSource(rawValue: item.sourceRaw) ?? .manual, note: item.note, date: item.date)
+            deposit.uuid = item.uuid
+            deposit.withdrawnAt = item.withdrawnAt
+            deposit.entryID = item.entryID
+            context.insert(deposit)
+        }
         try context.save()
         importSettings(backup.settings, into: defaults)
     }
@@ -354,6 +380,7 @@ enum BackupService {
         try purge(AlertRule.self)
         try purge(UrgeLog.self)
         try purge(SpendingUrge.self)
+        try purge(VaultDeposit.self)
         try purge(RecoveryPlan.self)
         try purge(SavingsGoal.self)
         try purge(Provision.self)

@@ -20,10 +20,12 @@ struct RootView: View {
                             try SeedDataService.seedCategoriesIfNeeded(in: modelContext)
                             try ProvisionActions.applyAutomaticDeposits(in: modelContext)
                             try RecoveryActions.normalize(in: modelContext)
+                            try RecoveryActions.reassessLevels(in: modelContext)
                         } catch {
                             assertionFailure("Seed failed: \(error)")
                         }
                         await NotificationService.reschedule()
+                        applyScreenTimeRules()
                     }
             } else {
                 AssistantOnboardingView()
@@ -40,12 +42,24 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: lock.lockIfEnabled()
-            case .active: if lock.isLocked { Task { await lock.unlock() } }
+            case .active:
+                if lock.isLocked { Task { await lock.unlock() } }
+                if onboardingCompleted { applyScreenTimeRules() }
             default: break
             }
         }
         .task {
             if lock.isLocked { await lock.unlock() }
+        }
+    }
+
+    /// Temps d'écran : lève un blocage terminé, et bloque le jour de paie si la personne l'a choisi.
+    private func applyScreenTimeRules() {
+        let blocker = ScreenTimeBlocker.shared
+        blocker.unblockIfExpired()
+        let day = UserDefaults.standard.integer(forKey: SettingsKey.payday)
+        if let payday = Payday.date(day: day, inMonthOf: .now) {
+            blocker.blockForPaydayIfNeeded(isPayday: Calendar.rise.isDateInToday(payday))
         }
     }
 }

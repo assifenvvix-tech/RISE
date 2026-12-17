@@ -106,7 +106,14 @@ extension SnapshotBuilder {
         for urge in urges { moodCounts[urge.mood, default: 0] += 1 }
         let frequentMood = moodCounts.filter { $0.value >= 2 }.max { $0.value == $1.value ? $0.key.rawValue > $1.key.rawValue : $0.value < $1.value }?.key
         let goal = goals.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }.first { goalSaved($0) < $0.targetAmount }
-        return CoachContext(
+        let dream = goals.first { $0.isLifeGoal && !$0.isArchived }
+        let defaults = UserDefaults.standard
+        let history = urges.compactMap { urge in UrgeExercise(rawValue: urge.exerciseRaw).map { ExerciseRecommender.Past(exercise: $0, helped: urge.exerciseHelped) } }
+        var helpedScore: [UrgeExercise: Int] = [:]
+        for item in history { helpedScore[item.exercise, default: 0] += item.helped }
+        let weekAgo = Date.now.addingTimeInterval(-7 * 24 * 3600)
+        let thisWeek = urges.filter { $0.date > weekAgo }
+        var context = CoachContext(
             addiction: plan.addiction,
             name: plan.displayName,
             mode: plan.mode,
@@ -125,6 +132,53 @@ extension SnapshotBuilder {
             frequentMood: frequentMood,
             goalName: goal?.name,
             goalRemaining: goal.map { $0.targetAmount - goalSaved($0) }
+        )
+        context.userName = defaults.string(forKey: SettingsKey.userName) ?? ""
+        context.tone = AssistantTone.current
+        context.level = plan.level ?? dependencyLevel(plan: plan, entries: entries, urges: allUrges, daysWithout: snapshot.summary.daysWithoutBet)
+        context.dreamName = dream?.name
+        context.dreamRemaining = dream.map { max($0.targetAmount - goalSaved($0), 0) }
+        context.payday = defaults.integer(forKey: SettingsKey.payday)
+        context.riskMoment = plan.riskMoment ?? context.riskiestSlot?.dayPart
+        context.ifThenPlan = plan.ifThenPlan
+        context.replacements = plan.replacementList
+        context.helpfulExercises = helpedScore.filter { $0.value > 0 }.sorted { $0.value > $1.value }.map(\.key)
+        context.recentTriggers = Array(urges.map(\.trigger).filter { !$0.isEmpty }.prefix(3))
+        context.urgesThisWeek = thisWeek.count
+        context.relapsesThisWeek = thisWeek.filter { $0.outcome == .bet }.count
+        context.partnerName = defaults.string(forKey: SettingsKey.trustedContactName) ?? ""
+        context.habitGoal = plan.goalTitle
+        return context
+    }
+
+    /// Niveau de dépendance actuel d'une habitude (calculé, sans IA).
+    func dependencyLevel(plan: RecoveryPlan, entries: [LedgerEntry], urges allUrges: [UrgeLog], daysWithout: Int, now: Date = .now) -> DependencyLevel {
+        let urges = self.urges(allUrges, for: plan)
+        let input = DependencyAssessor.input(addiction: plan.addiction, frequency: plan.frequency, duration: plan.duration,
+                                             urges: urges.map(\.value), bets: bets(from: entries, plan: plan, urges: allUrges),
+                                             daysWithout: daysWithout, now: now)
+        return DependencyAssessor.level(input)
+    }
+
+    /// Bilan de la semaine d'une habitude, avec l'ajustement du plan proposé.
+    func weeklyReview(plan: RecoveryPlan, snapshot: RecoverySnapshot, entries: [LedgerEntry], urges allUrges: [UrgeLog], hasPartner: Bool, now: Date = .now) -> WeeklyReview {
+        let urges = self.urges(allUrges, for: plan)
+        let level = plan.level ?? dependencyLevel(plan: plan, entries: entries, urges: allUrges, daysWithout: snapshot.summary.daysWithoutBet, now: now)
+        let input = DependencyAssessor.input(addiction: plan.addiction, frequency: plan.frequency, duration: plan.duration,
+                                             urges: urges.map(\.value), bets: bets(from: entries, plan: plan, urges: allUrges),
+                                             daysWithout: snapshot.summary.daysWithoutBet, now: now)
+        let history = urges.compactMap { urge in UrgeExercise(rawValue: urge.exerciseRaw).map { ExerciseRecommender.Past(exercise: $0, helped: urge.exerciseHelped) } }
+        return WeeklyReview.make(level: level, previous: plan.previousLevel, urges: urges.map(\.value), relapses: input.relapsesLast7Days,
+                                 exercises: history, mode: plan.mode, weeklyLimit: plan.weeklyLimit, spentThisWeek: snapshot.betSpendingThisWeek,
+                                 hasPartner: hasPartner, ifThenPlan: plan.ifThenPlan, now: now)
+    }
+
+    /// Bilan du soir : toutes habitudes confondues.
+    func nightly(entries: [LedgerEntry], urges: [UrgeLog], spendingUrges: [SpendingUrge], streakDays: Int, now: Date = .now) -> NightlySummary {
+        NightlySummary.make(
+            entries: entries.map(\.value), urges: urges.map(\.value),
+            spending: spendingUrges.map { (date: $0.decidedAt ?? $0.date, renounced: $0.outcome == .renounced, amount: $0.amount) },
+            streakDays: streakDays, calendar: calendar, now: now
         )
     }
 }

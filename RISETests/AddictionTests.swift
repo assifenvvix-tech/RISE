@@ -212,7 +212,7 @@ struct CoachTests {
     func prompt() {
         let text = CoachPrompt.instructions(context: context(.alcohol), currency: .xof)
         #expect(text.contains("Alcool"))
-        #expect(text.contains("ne pose aucun diagnostic"))
+        #expect(text.contains("pas de diagnostic"))
         #expect(text.contains("urgences"))
         #expect(text.contains("60"))
     }

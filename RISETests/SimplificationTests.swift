@@ -363,3 +363,212 @@ struct SpendingGaugeAndCoachTests {
         #expect(CoachSafety.explain(CoachSafety.EmptyAnswer()).contains("Code"))
     }
 }
+
+// MARK: - Version 1.4 finale (étapes 3, 4, 5 et profils)
+
+@Suite("1.4 · Niveau de dépendance, bilans et coach")
+@MainActor
+struct DependencyAndCoachTests {
+    func input(_ frequency: UsageFrequency?, _ duration: UsageDuration?, relapses: Int = 0, urges: Int = 0, days: Int = 0, kind: AddictionKind = .sportsBetting) -> DependencyInput {
+        DependencyInput(addiction: kind, frequency: frequency, duration: duration, relapsesLast7Days: relapses, urgesLast7Days: urges, daysWithout: days)
+    }
+
+    @Test("Niveau : léger, modéré ou fort selon le questionnaire et la semaine")
+    func levels() {
+        #expect(DependencyAssessor.level(input(.lessOften, .underSixMonths, days: 40)) == .light)
+        #expect(DependencyAssessor.level(input(.severalPerWeek, .oneToThreeYears)) == .moderate)
+        #expect(DependencyAssessor.level(input(.daily, .overFiveYears, relapses: 3)) == .severe)
+        // Une longue série fait baisser le niveau.
+        #expect(DependencyAssessor.level(input(.daily, .oneToThreeYears, days: 35)) == .light)
+    }
+
+    @Test("Réévaluation chaque semaine")
+    func weekly() {
+        let now = Date.now
+        #expect(DependencyAssessor.isDue(lastAssessed: nil, now: now))
+        #expect(!DependencyAssessor.isDue(lastAssessed: now.addingTimeInterval(-3 * 86_400), now: now))
+        #expect(DependencyAssessor.isDue(lastAssessed: now.addingTimeInterval(-8 * 86_400), now: now))
+    }
+
+    @Test("Dépendance forte : appeler son partenaire passe en premier")
+    func severeToolbox() {
+        let ordered = ExerciseRecommender.ordered(for: .sportsBetting, at: .afternoon, history: [], level: .severe)
+        #expect(ordered.first == .callPartner)
+        #expect(ExerciseRecommender.ordered(for: .sportsBetting, at: .afternoon, history: []).first != .callPartner)
+    }
+
+    @Test("Bilan de la semaine : semaine tenue sous la limite, RISE propose de la baisser de 20 %")
+    func weeklyReview() {
+        let review = WeeklyReview.make(level: .light, previous: .moderate, urges: [], relapses: 0, exercises: [ExerciseRecommender.Past(exercise: .grounding, helped: 1)],
+                                       mode: .reduce, weeklyLimit: 10_000, spentThisWeek: 5_000, hasPartner: true, ifThenPlan: "")
+        #expect(review.suggestedWeeklyLimit == 8_000)
+        #expect(review.bestExercise == .grounding)
+        #expect(review.trend.contains("Tu reprends la main"))
+    }
+
+    @Test("Bilan du soir : chiffres du jour calculés par RISE")
+    func nightly() {
+        let now = Date.now
+        let yesterday = now.addingTimeInterval(-86_400 * 2)
+        let summary = NightlySummary.make(
+            entries: [EntryValue(amount: 2_000, kind: .expense, date: now), EntryValue(amount: 5_000, kind: .expense, date: yesterday)],
+            urges: [UrgeValue(date: now, intensity: 3, mood: .calm, outcome: .resisted, avoidedAmount: 1_000, alternative: ""),
+                    UrgeValue(date: now, intensity: 3, mood: .calm, outcome: .bet, avoidedAmount: 0, alternative: "")],
+            spending: [(date: now, renounced: true, amount: 3_000)],
+            streakDays: 0, now: now
+        )
+        #expect(summary.spentToday == 2_000)
+        #expect(summary.urgesHeld == 1)
+        #expect(summary.relapses == 1)
+        #expect(summary.keptToday == 4_000)
+        #expect(summary.fallbackLine(name: "Awa", tone: .gentle).contains("Awa"))
+    }
+
+    @Test("Coach : prénom, ton grand frère, niveau et mémoire du profil dans les consignes")
+    func personalPrompt() {
+        var context = CoachContext(addiction: .sportsBetting, name: "Paris sportifs", mode: .stop, frequency: .daily, monthlyCost: 60_000, pastSpending: 0,
+                                   daysWithout: 3, longestStreak: 5, nextMilestone: 7, urgesTotal: 2, urgesOvercome: 1, avoidedAmount: 0,
+                                   weeklyLimit: nil, spentThisWeek: 0, riskiestSlot: nil, frequentMood: nil, goalName: nil, goalRemaining: nil)
+        context.userName = "Awa"
+        context.tone = .direct
+        context.level = .severe
+        context.dreamName = "Ma boutique"
+        context.partnerName = "Moussa"
+        context.payday = 25
+        let text = CoachPrompt.instructions(context: context, currency: .xof)
+        #expect(text.contains("Awa"))
+        #expect(text.contains("grand frère"))
+        #expect(text.contains("priorité à la sécurité"))
+        #expect(text.contains("Ma boutique"))
+        #expect(text.contains("Moussa"))
+        #expect(text.contains("le 25 du mois"))
+        #expect(CoachSafety.distressReply(name: "Awa", partner: "Moussa").contains("Appelle Moussa"))
+    }
+
+    @Test("Bilan du soir programmé à 21 h 30, et ouvre l'Accueil")
+    func eveningNotification() {
+        let name = "rise.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        let evening = NotificationService.plannedNotifications(defaults: defaults).first { $0.id == NotificationService.Identifier.evening }
+        #expect(evening?.components == DateComponents(hour: 21, minute: 30))
+        #expect(AppRoute(notificationIdentifier: NotificationService.Identifier.evening) == .home)
+        defaults.removePersistentDomain(forName: name)
+    }
+}
+
+@Suite("1.4 · Coffre et « Faire grandir »")
+@MainActor
+struct VaultAndGrowthTests {
+    @Test("Dates de déblocage : 48 h, 1 mois, 6 mois, date du rêve")
+    func unlockDates() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(VaultLock.hours48.unlockDate(from: start, dreamDate: nil) == start.addingTimeInterval(48 * 3600))
+        let dream = start.addingTimeInterval(400 * 86_400)
+        #expect(VaultLock.dreamDate.unlockDate(from: start, dreamDate: dream) == dream)
+        #expect(VaultLock.dreamDate.unlockDate(from: start, dreamDate: nil) == VaultLock.sixMonths.unlockDate(from: start, dreamDate: nil))
+    }
+
+    @Test("Mettre à l'abri crée un versement d'épargne, puis le retrait le rend")
+    func putAsideAndWithdraw() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let context = container.mainContext
+        let now = Date.now
+        let deposit = VaultActions.putAside(amount: 25_000, lock: .hours48, dreamDate: nil, source: .urge, in: context, now: now)
+        var entries = try context.fetch(FetchDescriptor<LedgerEntry>())
+        #expect(entries.count == 1)
+        #expect(entries.first?.kind == .savingDeposit)
+        #expect(entries.first?.uuid == deposit.entryID)
+        #expect(VaultActions.summary([deposit], now: now) == VaultSummary(locked: 25_000, available: 0, nextUnlock: deposit.unlockDate, count: 1))
+        let later = now.addingTimeInterval(49 * 3600)
+        #expect(VaultActions.summary([deposit], now: later).available == 25_000)
+        VaultActions.withdraw(deposit, in: context, now: later)
+        entries = try context.fetch(FetchDescriptor<LedgerEntry>())
+        #expect(entries.filter { $0.kind == .savingWithdrawal }.count == 1)
+        #expect(VaultActions.summary([deposit], now: later).count == 0)
+    }
+
+    @Test("Simulation : 1 an au profil prudent, fourchette basse ≤ centrale ≤ haute")
+    func growth() {
+        let projection = GrowthSimulator.project(initial: 100_000, monthly: 0, years: 1, profile: .prudent)
+        #expect(projection.invested == 100_000)
+        #expect((102_900...103_100).contains(projection.mid))
+        #expect(projection.low <= projection.mid && projection.mid <= projection.high)
+        // Jamais moins d'un an.
+        #expect(GrowthSimulator.project(initial: 0, monthly: 1_000, years: 0, profile: .balanced).invested == 12_000)
+        #expect(GrowthSimulator.project(initial: 100_000, monthly: 0, years: 1, profile: .balanced).low < 100_000)
+    }
+
+    @Test("« Faire grandir » : 90 jours sans jeu pour les parieurs, fermé si la dépendance est forte")
+    func gate() {
+        if case .locked(_, let daysLeft) = GrowthGate.status(habits: [GrowthGate.Habit(addiction: .sportsBetting, daysWithout: 30, level: .moderate)]) {
+            #expect(daysLeft == 60)
+        } else {
+            Issue.record("Un parieur à 30 jours ne doit pas encore accéder à « Faire grandir »")
+        }
+        #expect(GrowthGate.status(habits: [GrowthGate.Habit(addiction: .sportsBetting, daysWithout: 120, level: .light)]) == .open)
+        #expect(GrowthGate.status(habits: [GrowthGate.Habit(addiction: .shopping, daysWithout: 2, level: .moderate)]) == .open)
+        if case .locked(_, let daysLeft) = GrowthGate.status(habits: [GrowthGate.Habit(addiction: .alcohol, daysWithout: 200, level: .severe)]) {
+            #expect(daysLeft == nil)
+        } else {
+            Issue.record("Une dépendance forte doit fermer « Faire grandir »")
+        }
+    }
+
+    @Test("Sauvegarde : coffre et niveau de dépendance restaurés")
+    func backup() throws {
+        let source = try ModelContainerFactory.makeInMemory()
+        let plan = RecoveryPlan(addiction: .gambling)
+        plan.level = .severe
+        plan.previousLevelRaw = DependencyLevel.moderate.rawValue
+        plan.levelAssessedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        source.mainContext.insert(plan)
+        VaultActions.putAside(amount: 10_000, lock: .oneMonth, dreamDate: nil, source: .manual, note: "Test", in: source.mainContext)
+        let suite = "rise.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let data = try BackupService.encode(BackupService.makeBackup(from: source.mainContext, defaults: defaults))
+
+        let target = try ModelContainerFactory.makeInMemory()
+        try BackupService.restore(BackupService.decode(data), into: target.mainContext, defaults: defaults)
+        let restoredPlan = try #require(try target.mainContext.fetch(FetchDescriptor<RecoveryPlan>()).first)
+        #expect(restoredPlan.level == .severe)
+        #expect(restoredPlan.previousLevel == .moderate)
+        let vault = try target.mainContext.fetch(FetchDescriptor<VaultDeposit>())
+        #expect(vault.count == 1)
+        #expect(vault.first?.note == "Test")
+        defaults.removePersistentDomain(forName: suite)
+    }
+}
+
+@Suite("1.4 · Blocage et profils")
+@MainActor
+struct BlockingAndProfileTests {
+    @Test("Sites : listes par habitude, adresses saisies nettoyées, sans doublon")
+    func sites() {
+        #expect(BlockingList.sites(for: .sportsBetting).contains("1xbet.com"))
+        #expect(BlockingList.customSites("https://www.Exemple.com/page\npas un site\n") == ["exemple.com"])
+        let all = BlockingList.allSites(for: [.sportsBetting, .gambling], custom: "winamax.fr")
+        #expect(all.filter { $0 == "winamax.fr" }.count == 1)
+    }
+
+    @Test("Profils : enregistrement, liste et suppression dans un dossier à part")
+    func profiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("rise-profils-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try ModelContainerFactory.makeInMemory()
+        let suite = "rise.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set("Awa", forKey: SettingsKey.userName)
+        container.mainContext.insert(LedgerEntry(amount: 1_000, kind: .expense, title: "Pain"))
+        try container.mainContext.save()
+        try ProfileStore.save(BackupService.makeBackup(from: container.mainContext, defaults: defaults), in: directory)
+        let list = ProfileStore.list(in: directory)
+        #expect(list.count == 1)
+        #expect(list.first?.name == "Awa")
+        #expect(list.first?.entries == 1)
+        ProfileStore.delete(try #require(list.first))
+        #expect(ProfileStore.list(in: directory).isEmpty)
+        #expect(ProfileSwitcher.resetKeys.contains(SettingsKey.userName))
+        #expect(ProfileSwitcher.resetKeys.contains(SettingsKey.onboardingCompleted))
+        defaults.removePersistentDomain(forName: suite)
+    }
+}

@@ -235,3 +235,39 @@ struct PaydayCard: View {
         }
     }
 }
+
+/// Bilan du soir : les chiffres sont calculés par RISE ; le modèle d'Apple les formule avec le prénom et le ton choisi.
+/// Sans modèle disponible, RISE garde sa propre phrase.
+struct NightlySummaryCard: View {
+    let summary: NightlySummary
+    var name: String = ""
+    var tone: AssistantTone = .gentle
+    @Environment(\.riseCurrency) private var currency
+    @State private var aiLine: String?
+
+    var body: some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.s) {
+                HStack(alignment: .top, spacing: RiseSpacing.s) {
+                    AssistantAvatar(size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ton bilan du soir").font(.headline).foregroundStyle(RiseColor.ink)
+                        Text(aiLine ?? summary.fallbackLine(name: name, tone: tone))
+                            .font(.subheadline)
+                            .foregroundStyle(RiseColor.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                ForEach(summary.facts(currency: currency), id: \.self) { fact in
+                    Label(fact, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(RiseColor.ink)
+                }
+            }
+        }
+        .task(id: summary) {
+            let who = name.isEmpty ? "la personne" : name
+            let prompt = "Fais le bilan du soir de \(who) en deux phrases, à partir de ces faits seulement : \(summary.facts(currency: currency).joined(separator: " ; ")). Félicite ce qui a été tenu, sans juger les écarts, et termine par une petite action pour demain."
+            aiLine = await AssistantModel.shortReply(to: prompt, tone: tone)
+        }
+    }
+}

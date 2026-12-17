@@ -306,6 +306,10 @@ final class RecoveryPlan {
     var replacementActivities: String = ""
     /// Plan « si… alors… » préparé à l'avance.
     var ifThenPlan: String = ""
+    /// Ajouts 1.4 (étape 3) : niveau de dépendance réévalué chaque semaine (voir DependencyAssessor).
+    var levelRaw: String = ""
+    var previousLevelRaw: String = ""
+    var levelAssessedAt: Date?
 
     @Relationship(deleteRule: .cascade, inverse: \UrgeLog.plan)
     var urges: [UrgeLog]? = []
@@ -355,6 +359,13 @@ final class RecoveryPlan {
         get { DayPart(rawValue: riskMomentRaw) }
         set { riskMomentRaw = newValue?.rawValue ?? "" }
     }
+
+    var level: DependencyLevel? {
+        get { DependencyLevel(rawValue: levelRaw) }
+        set { levelRaw = newValue?.rawValue ?? "" }
+    }
+
+    var previousLevel: DependencyLevel? { DependencyLevel(rawValue: previousLevelRaw) }
 
     /// Activités de remplacement, ou celles proposées par défaut pour l'habitude.
     var replacementList: [String] {
@@ -498,4 +509,79 @@ final class SpendingUrge {
         get { addictionRaw.flatMap(AddictionKind.init(rawValue:)) }
         set { addictionRaw = newValue?.rawValue }
     }
+}
+
+// MARK: - Coffre « Mettre à l'abri » (1.4, étape 4)
+
+/// Durée de verrouillage choisie pour une somme mise à l'abri : un seul réglage.
+enum VaultLock: String, CaseIterable, Codable, Identifiable, Sendable {
+    case hours48, oneMonth, sixMonths, dreamDate
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .hours48: "48 heures"
+        case .oneMonth: "1 mois"
+        case .sixMonths: "6 mois"
+        case .dreamDate: "La date de mon rêve"
+        }
+    }
+
+    /// Date de déblocage. Sans date de rêve, « la date de mon rêve » vaut 6 mois.
+    func unlockDate(from start: Date, dreamDate: Date?, calendar: Calendar = .rise) -> Date {
+        switch self {
+        case .hours48: return start.addingTimeInterval(48 * 3600)
+        case .oneMonth: return calendar.date(byAdding: .month, value: 1, to: start) ?? start
+        case .sixMonths: return calendar.date(byAdding: .month, value: 6, to: start) ?? start
+        case .dreamDate:
+            if let dreamDate, dreamDate > start { return dreamDate }
+            return calendar.date(byAdding: .month, value: 6, to: start) ?? start
+        }
+    }
+}
+
+/// D'où vient une somme mise à l'abri.
+enum VaultSource: String, CaseIterable, Codable, Sendable {
+    case manual, urge, payday, spending
+
+    var label: String {
+        switch self {
+        case .manual: "Mise à l'abri"
+        case .urge: "Envie surmontée"
+        case .payday: "Jour de paie"
+        case .spending: "Dépense évitée"
+        }
+    }
+}
+
+/// Somme mise à l'abri dans le coffre RISE. RISE ne détient pas l'argent : la personne le range réellement
+/// (compte épargne, épargne Mobile Money, tirelire) et RISE le compte comme verrouillé jusqu'à la date choisie.
+@Model
+final class VaultDeposit {
+    var uuid: UUID = UUID()
+    var date: Date = Date.now
+    var amount: Int64 = 0
+    var unlockDate: Date = Date.now
+    var lockRaw: String = VaultLock.hours48.rawValue
+    var sourceRaw: String = VaultSource.manual.rawValue
+    var note: String = ""
+    var withdrawnAt: Date?
+    /// Opération d'épargne créée avec la mise à l'abri.
+    var entryID: UUID?
+
+    init(amount: Int64, lock: VaultLock, unlockDate: Date, source: VaultSource, note: String = "", date: Date = .now) {
+        self.uuid = UUID()
+        self.date = date
+        self.amount = amount
+        self.unlockDate = unlockDate
+        self.lockRaw = lock.rawValue
+        self.sourceRaw = source.rawValue
+        self.note = note
+    }
+
+    var lock: VaultLock { VaultLock(rawValue: lockRaw) ?? .hours48 }
+    var source: VaultSource { VaultSource(rawValue: sourceRaw) ?? .manual }
+
+    func isLocked(now: Date = .now) -> Bool { withdrawnAt == nil && unlockDate > now }
 }

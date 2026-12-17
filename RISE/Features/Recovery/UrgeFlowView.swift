@@ -39,6 +39,11 @@ struct UrgeFlowView: View {
     @State private var ifThenDraft = ""
     @State private var isSpendingTalk = false
     @State private var longestBefore = 0
+    /// Fin du blocage des applis et sites déclenché par l'envie (Temps d'écran), si actif.
+    @State private var blockedUntil: Date?
+    @State private var keptAmount: Int64 = 0
+    @State private var isPuttingAside = false
+    @State private var putAsideDone = false
 
     private let now = Date.now
     private var moment: DayPart { DayPart(hour: Calendar.rise.component(.hour, from: now)) }
@@ -52,7 +57,7 @@ struct UrgeFlowView: View {
         let history = allUrges
             .filter { $0.plan?.uuid == plan.uuid }
             .compactMap { urge in UrgeExercise(rawValue: urge.exerciseRaw).map { ExerciseRecommender.Past(exercise: $0, helped: urge.exerciseHelped) } }
-        return ExerciseRecommender.ordered(for: addiction, at: moment, history: history)
+        return ExerciseRecommender.ordered(for: addiction, at: moment, history: history, level: plan.level)
     }
 
     var body: some View {
@@ -86,6 +91,11 @@ struct UrgeFlowView: View {
         .onAppear {
             longestBefore = snapshot.longestStreak
             if ifThenDraft.isEmpty { ifThenDraft = plan.ifThenPlan }
+            // « L'envie me prend » déclenche le blocage choisi dans Recovery > Bloquer applis et sites.
+            blockedUntil = ScreenTimeBlocker.shared.blockForUrge(addictions: [addiction])
+        }
+        .sheet(isPresented: $isPuttingAside) {
+            PutAsideSheet(initialAmount: keptAmount, source: .urge, note: plan.displayName) { putAsideDone = true; keptAmount = 0 }
         }
     }
 
@@ -103,6 +113,10 @@ struct UrgeFlowView: View {
             }
 
             streakLine
+            if let blockedUntil {
+                Label("Applis et sites bloqués jusqu'à \(blockedUntil.formatted(date: .omitted, time: .shortened)).", systemImage: "hand.raised.slash.fill")
+                    .font(.footnote.weight(.medium)).foregroundStyle(RiseColor.recovery)
+            }
             goalCard
             consequencesCard
 
@@ -540,6 +554,18 @@ struct UrgeFlowView: View {
                 .foregroundStyle(RiseColor.inkSecondary)
                 .multilineTextAlignment(.center)
 
+            if outcome == .resisted, keptAmount > 0, !putAsideDone {
+                Button {
+                    isPuttingAside = true
+                } label: {
+                    Label("Mettre \(MoneyFormatter.string(keptAmount, currency: currency)) à l'abri dans mon coffre", systemImage: "lock.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(RisePrimaryButtonStyle(tint: RiseColor.gold))
+            } else if putAsideDone {
+                Label("Somme mise à l'abri dans ton coffre.", systemImage: "lock.fill")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(RiseColor.gold)
+            }
             if outcome == .bet { adjustPlanCard }
             if outcome == .bet, addiction == .eating { eatingSafetyNote }
 
@@ -618,6 +644,7 @@ struct UrgeFlowView: View {
             alternative: alternative, outcome: outcome, avoidedAmount: avoided, note: note
         )
         urge.exerciseRaw = exercise?.rawValue ?? ""
+        keptAmount = avoided
         urge.exerciseHelped = exercise == nil ? 0 : helped
         modelContext.insert(urge)
         urge.plan = plan

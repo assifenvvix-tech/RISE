@@ -58,6 +58,15 @@ private struct HomeScreen: View {
     @State private var urgePlan: RecoveryPlan?
     @State private var waitingToDecide: SpendingUrge?
 
+    /// Bilan du soir, à partir de 19 heures (calculé par RISE).
+    private var nightly: NightlySummary? {
+        let hour = Calendar.rise.component(.hour, from: .now)
+        guard hour >= 19 || hour < 3, !entries.isEmpty || !urges.isEmpty || !spendingUrges.isEmpty else { return nil }
+        let builder = SnapshotBuilder()
+        let streak = plans.first.map { builder.recovery(entries: entries, urges: urges, plan: $0).summary.daysWithoutBet } ?? 0
+        return builder.nightly(entries: entries, urges: urges, spendingUrges: spendingUrges, streakDays: streak)
+    }
+
     var body: some View {
         HomeView(
             snapshot: SnapshotBuilder().home(
@@ -86,7 +95,8 @@ private struct HomeScreen: View {
                 paydayHandled = Payday.key(for: item.date)
             },
             onPaydayLater: { item in paydayHandled = Payday.key(for: item.date) },
-            showsSetupPrompt: !setupPromptDone && !entries.isEmpty
+            showsSetupPrompt: !setupPromptDone && !entries.isEmpty,
+            nightly: nightly
         )
         .sheet(isPresented: $isAddingEntry) {
             EntryEditorView(entry: nil)
@@ -129,6 +139,8 @@ struct HomeView: View {
     var onPaydayLater: (PaydayItem) -> Void = { _ in }
     /// Rappels et Face ID sont proposés ici, après la première opération, plutôt qu'au premier lancement.
     var showsSetupPrompt = false
+    /// Bilan du soir (à partir de 19 heures).
+    var nightly: NightlySummary? = nil
 
     private var greeting: String {
         let hour = Calendar.rise.component(.hour, from: .now)
@@ -161,6 +173,10 @@ struct HomeView: View {
                 }
 
                 spendingButtons
+
+                if let nightly {
+                    NightlySummaryCard(summary: nightly, name: snapshot.userName, tone: AssistantTone.current)
+                }
 
                 ForEach(snapshot.waitingUrges) { item in
                     Button { onDecideWaiting(item.id) } label: { WaitingUrgeCard(item: item) }

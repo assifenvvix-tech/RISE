@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Outils du parcours Recovery.
 enum RecoveryTool: String, Identifiable, Hashable {
-    case history, plan, addHabit, coach
+    case history, plan, addHabit, coach, blocking
 
     var id: Self { self }
 }
@@ -30,6 +30,9 @@ struct RecoveryTab: View {
 
 private struct RecoveryScreen: View {
     @Environment(\.riseCurrency) private var currency
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(SettingsKey.trustedContactName) private var partnerName = ""
+    @AppStorage(SettingsKey.trustedContactDetail) private var partnerDetail = ""
     @Query(sort: \LedgerEntry.date, order: .reverse) private var entries: [LedgerEntry]
     @Query(sort: \UrgeLog.date, order: .reverse) private var urges: [UrgeLog]
     @Query(sort: \RecoveryPlan.startDate) private var plans: [RecoveryPlan]
@@ -50,6 +53,7 @@ private struct RecoveryScreen: View {
     var body: some View {
         let snapshot = builder.recovery(entries: entries, urges: urges, plan: plan)
         let coachContext = plan.map { builder.coachContext(plan: $0, snapshot: snapshot, entries: entries, urges: urges, goals: goals) }
+        let review = plan.map { builder.weeklyReview(plan: $0, snapshot: snapshot, entries: entries, urges: urges, hasPartner: !partnerName.isEmpty) }
         RecoveryView(
             snapshot: snapshot,
             hasPlan: plan != nil,
@@ -57,6 +61,15 @@ private struct RecoveryScreen: View {
             selectedHabit: plan?.uuid,
             coachTips: coachContext.map { CoachService().tips(for: $0, currency: currency) } ?? [],
             coachAvailability: AICoachAvailability.current,
+            review: review,
+            levelDate: plan?.levelAssessedAt,
+            partnerPhone: UrgeFlowView.phoneURL(partnerDetail),
+            partnerName: partnerName,
+            onApplyLimit: { newLimit in
+                plan?.weeklyLimit = newLimit
+                try? modelContext.save()
+                Haptics.success()
+            },
             onSelectHabit: { selectedPlanID = $0 },
             onUrge: { isUrgeFlowPresented = true },
             onLogBet: { isLoggingBet = true },
@@ -76,6 +89,10 @@ private struct RecoveryScreen: View {
                         .accessibilityLabel("Ajouter une habitude")
                 }
             }
+        }
+        .task(id: plans.count) {
+            // Réévaluation hebdomadaire du niveau de dépendance (et première évaluation d'une nouvelle habitude).
+            try? RecoveryActions.reassessLevels(in: modelContext)
         }
         .onChange(of: router.pending, initial: true) { _, _ in
             if router.consume(.urge) {
@@ -101,6 +118,8 @@ private struct RecoveryScreen: View {
             switch tool {
             case .history:
                 RecoveryHistoryView(events: snapshot.events, bets: builder.bets(from: entries, plan: plan, urges: urges), urges: builder.urges(urges, for: plan).map(\.value))
+            case .blocking:
+                ScreenTimeGuideView(addictions: plans.map(\.addiction))
             case .plan, .addHabit, .coach:
                 EmptyView()
             }
@@ -116,6 +135,12 @@ struct RecoveryView: View {
     var selectedHabit: UUID? = nil
     var coachTips: [CoachTip] = []
     var coachAvailability: AICoachAvailability = .unsupported
+    /// Bilan de la semaine et niveau de dépendance (1.4, étape 3).
+    var review: WeeklyReview? = nil
+    var levelDate: Date? = nil
+    var partnerPhone: URL? = nil
+    var partnerName: String = ""
+    var onApplyLimit: ((Int64) -> Void)? = nil
     var onSelectHabit: (UUID) -> Void = { _ in }
     var onUrge: () -> Void = {}
     var onLogBet: () -> Void = {}
@@ -152,6 +177,12 @@ struct RecoveryView: View {
 
                 if let limit = snapshot.weeklyLimit {
                     weeklyLimitCard(limit: limit)
+                }
+
+                if let review {
+                    levelCard(review)
+                    if review.level == .severe { professionalCard }
+                    weeklyReviewCard(review)
                 }
 
                 if snapshot.pastSpending > 0 || snapshot.monthlyCost > 0 {
@@ -296,6 +327,8 @@ struct RecoveryView: View {
                     toolRow("Journal et moments à risque", systemImage: "calendar") { onTool(.history) }
                     Divider().padding(.leading, 56)
                     toolRow("Mon plan", systemImage: "list.bullet.clipboard") { onTool(.plan) }
+                    Divider().padding(.leading, 56)
+                    toolRow("Bloquer applis et sites", systemImage: "hand.raised.slash") { onTool(.blocking) }
                 }
             }
         }
@@ -338,6 +371,70 @@ struct RecoveryView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    // MARK: Niveau de dépendance et bilan de la semaine
+
+    private func levelCard(_ review: WeeklyReview) -> some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+                HStack(spacing: RiseSpacing.s) {
+                    CategoryIcon(systemImage: review.level.symbol, tint: review.level == .severe ? RiseColor.warning : RiseColor.recovery, size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Dépendance : \(review.level.label.lowercased())").font(.riseCardTitle).foregroundStyle(RiseColor.ink)
+                        Text(levelDate.map { "Réévaluée chaque semaine · dernier bilan le \($0.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "fr_FR"))))" } ?? "Réévaluée chaque semaine")
+                            .font(.caption).foregroundStyle(RiseColor.inkSecondary)
+                    }
+                }
+                Text(review.level.detail).font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(review.level.tools, id: \.self) { tool in
+                    Label(tool, systemImage: "checkmark").font(.footnote).foregroundStyle(RiseColor.ink)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var professionalCard: some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.s) {
+                Label("Tu n'as pas à y arriver seul", systemImage: "cross.case").font(.riseCardTitle).foregroundStyle(RiseColor.ink)
+                Text("Un médecin, un pharmacien ou un centre d'addictologie peut t'aider : c'est confidentiel, et ça marche. En cas de danger, appelle les urgences de ton pays.")
+                    .font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let partnerPhone {
+                    Link(destination: partnerPhone) {
+                        Label("Appeler \(partnerName.isEmpty ? "mon partenaire" : partnerName)", systemImage: "phone.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(RiseSecondaryButtonStyle(tint: RiseColor.recovery))
+                }
+            }
+        }
+    }
+
+    private func weeklyReviewCard(_ review: WeeklyReview) -> some View {
+        RiseCard {
+            VStack(alignment: .leading, spacing: RiseSpacing.xs) {
+                Text("Ta semaine").font(.riseCardTitle).foregroundStyle(RiseColor.ink)
+                Text("\(review.urges) envie\(review.urges > 1 ? "s" : ""), \(review.held) surmontée\(review.held > 1 ? "s" : ""), \(review.relapses) rechute\(review.relapses > 1 ? "s" : "").")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(RiseColor.ink)
+                Text(review.trend).font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(review.advice, id: \.self) { line in
+                    Label(line, systemImage: "lightbulb").font(.footnote).foregroundStyle(RiseColor.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let newLimit = review.suggestedWeeklyLimit, let onApplyLimit {
+                    Button {
+                        onApplyLimit(newLimit)
+                    } label: {
+                        Text("Semaine tenue : baisser ma limite à \(MoneyFormatter.string(newLimit, currency: currency))").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(RiseSecondaryButtonStyle(tint: RiseColor.recovery))
                 }
             }
         }

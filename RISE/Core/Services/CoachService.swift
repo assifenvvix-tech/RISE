@@ -41,6 +41,22 @@ struct CoachContext: Equatable, Sendable {
     var frequentMood: Mood?
     var goalName: String?
     var goalRemaining: Int64?
+    // Ajouts 1.4 (étape 3) : le profil complet, pour un accompagnement vraiment personnel.
+    var userName: String = ""
+    var tone: AssistantTone = .gentle
+    var level: DependencyLevel = .moderate
+    var dreamName: String? = nil
+    var dreamRemaining: Int64? = nil
+    var payday: Int = 0
+    var riskMoment: DayPart? = nil
+    var ifThenPlan: String = ""
+    var replacements: [String] = []
+    var helpfulExercises: [UrgeExercise] = []
+    var recentTriggers: [String] = []
+    var urgesThisWeek: Int = 0
+    var relapsesThisWeek: Int = 0
+    var partnerName: String = ""
+    var habitGoal: String = ""
 }
 
 /// Coach personnalisé, sans connexion : des règles claires appliquées aux réponses du questionnaire
@@ -269,13 +285,17 @@ enum ExerciseRecommender {
         var helped: Int
     }
 
-    static func ordered(for addiction: AddictionKind, at moment: DayPart, history: [Past]) -> [UrgeExercise] {
+    static func ordered(for addiction: AddictionKind, at moment: DayPart, history: [Past], level: DependencyLevel? = nil) -> [UrgeExercise] {
         var base = UrgeExercise.toolbox(for: addiction)
         if moment == .night {
             // La nuit : des exercices calmes en premier, le défi physique et le pomodoro en fin de liste.
             let calm: [UrgeExercise] = [.breathing, .grounding, .urgeSurfing]
             base = base.filter { calm.contains($0) } + base.filter { !calm.contains($0) && $0 != .physicalChallenge && $0 != .pomodoro }
                 + base.filter { $0 == .physicalChallenge || $0 == .pomodoro }
+        }
+        if level == .severe, base.contains(.callPartner) {
+            // Dépendance forte : la voix d'un proche passe avant tout le reste.
+            base = [.callPartner] + base.filter { $0 != .callPartner }
         }
         // Score : +1 quand l'exercice a aidé, -1 quand il n'a pas aidé. Les exercices qui ont aidé passent devant.
         var score: [UrgeExercise: Int] = [:]
@@ -284,5 +304,250 @@ enum ExerciseRecommender {
         let neutral = base.filter { (score[$0] ?? 0) == 0 }
         let unhelpful = base.filter { (score[$0] ?? 0) < 0 }
         return helpful + neutral + unhelpful
+    }
+}
+
+// MARK: - Niveau de dépendance (1.4, étape 3)
+
+/// Niveau de dépendance d'une habitude, calculé par RISE (sans IA) à partir du questionnaire
+/// et de la dernière semaine, puis réévalué chaque semaine. Il décide des outils mis en avant.
+enum DependencyLevel: String, CaseIterable, Identifiable, Sendable {
+    case light, moderate, severe
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .light: "Légère"
+        case .moderate: "Modérée"
+        case .severe: "Forte"
+        }
+    }
+
+    var rank: Int {
+        switch self {
+        case .light: 0
+        case .moderate: 1
+        case .severe: 2
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .light: "gauge.with.dots.needle.0percent"
+        case .moderate: "gauge.with.dots.needle.50percent"
+        case .severe: "gauge.with.dots.needle.100percent"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .light: "L'habitude est encore souple. Les exercices et le coach suffisent souvent à reprendre la main."
+        case .moderate: "L'habitude revient souvent. RISE ajoute le bilan du soir, le blocage des applis et sites, et ton partenaire de confiance."
+        case .severe: "L'habitude pèse lourd. RISE met en avant ton partenaire, le blocage automatique et l'aide d'un professionnel. Tu n'as pas à y arriver seul."
+        }
+    }
+
+    /// Outils mis en avant à ce niveau (tous restent accessibles).
+    var tools: [String] {
+        switch self {
+        case .light:
+            ["Boîte à outils « L'envie me prend »", "Coach RISE", "Journal des envies"]
+        case .moderate:
+            ["Boîte à outils « L'envie me prend »", "Bilan du soir chaque jour", "Blocage des applis et sites pendant l'envie", "Appel à ton partenaire de confiance"]
+        case .severe:
+            ["Appel à ton partenaire de confiance en premier", "Blocage automatique des applis et sites", "Bilan du soir chaque jour", "Aide d'un professionnel (médecin, centre d'addictologie)", "Investissement en pause tant que la situation n'est pas stable"]
+        }
+    }
+
+    /// Consigne pour le coach (modèle d'Apple) selon le niveau.
+    var coachInstruction: String {
+        switch self {
+        case .light: "Dépendance légère : renforce l'autonomie, propose des actions simples."
+        case .moderate: "Dépendance modérée : sois plus présent, propose un exercice précis et rappelle le partenaire de confiance."
+        case .severe: "Dépendance forte : priorité à la sécurité. Propose d'appeler le partenaire de confiance et encourage avec douceur à consulter un professionnel."
+        }
+    }
+}
+
+/// Données utilisées pour évaluer le niveau (toutes calculées sur l'iPhone).
+struct DependencyInput: Equatable, Sendable {
+    var addiction: AddictionKind
+    var frequency: UsageFrequency?
+    var duration: UsageDuration?
+    var relapsesLast7Days: Int
+    var urgesLast7Days: Int
+    var daysWithout: Int
+}
+
+/// Évaluation du niveau de dépendance : un score simple et explicable, sans IA.
+enum DependencyAssessor {
+    /// Fréquence (0 à 3) + ancienneté (0 à 2) + rechutes de la semaine (0 à 2) + envies très fréquentes (0 ou 1)
+    /// + sevrage à risque (0 ou 1) − série en cours (0 à 2).
+    static func score(_ input: DependencyInput) -> Int {
+        var score = 0
+        if let frequency = input.frequency {
+            switch frequency {
+            case .daily: score += 3
+            case .severalPerWeek: score += 2
+            case .weekly: score += 1
+            case .lessOften: break
+            }
+        } else {
+            score += 1
+        }
+        if let duration = input.duration {
+            switch duration {
+            case .threeToFiveYears, .overFiveYears: score += 2
+            case .oneToThreeYears: score += 1
+            case .underSixMonths, .sixToTwelveMonths: break
+            }
+        }
+        switch input.relapsesLast7Days {
+        case 0: break
+        case 1...2: score += 1
+        default: score += 2
+        }
+        if input.urgesLast7Days >= 7 { score += 1 }
+        if input.addiction.needsMedicalAdvice && input.frequency == .daily { score += 1 }
+        if input.daysWithout >= 30 { score -= 2 } else if input.daysWithout >= 14 { score -= 1 }
+        return max(score, 0)
+    }
+
+    static func level(_ input: DependencyInput) -> DependencyLevel {
+        switch score(input) {
+        case ...2: .light
+        case 3...4: .moderate
+        default: .severe
+        }
+    }
+
+    /// Une nouvelle évaluation est due au bout de 7 jours (ou s'il n'y en a jamais eu).
+    static func isDue(lastAssessed: Date?, now: Date = .now) -> Bool {
+        guard let lastAssessed else { return true }
+        return now.timeIntervalSince(lastAssessed) >= 7 * 24 * 3600
+    }
+
+    static func input(addiction: AddictionKind, frequency: UsageFrequency?, duration: UsageDuration?,
+                      urges: [UrgeValue], bets: [BetValue], daysWithout: Int, now: Date = .now) -> DependencyInput {
+        let weekAgo = now.addingTimeInterval(-7 * 24 * 3600)
+        let recentUrges = urges.filter { $0.date > weekAgo && $0.date <= now }
+        // Une rechute sans argent est une envie « cédée » ; une rechute qui coûte est une dépense de l'habitude.
+        let relapses = addiction.isFinancial
+            ? bets.filter { $0.date > weekAgo && $0.date <= now }.count
+            : recentUrges.filter { $0.outcome == .bet }.count
+        return DependencyInput(addiction: addiction, frequency: frequency, duration: duration,
+                               relapsesLast7Days: relapses, urgesLast7Days: recentUrges.count, daysWithout: daysWithout)
+    }
+}
+
+/// Bilan hebdomadaire d'une habitude et ajustement du plan proposé par RISE (calculé, sans IA).
+struct WeeklyReview: Equatable, Sendable {
+    var level: DependencyLevel
+    var previousLevel: DependencyLevel?
+    var urges: Int
+    var held: Int
+    var relapses: Int
+    var bestExercise: UrgeExercise?
+    /// Nouvelle limite hebdomadaire proposée (mode « réduire »), si la semaine le permet.
+    var suggestedWeeklyLimit: Int64?
+    var advice: [String]
+
+    var trend: String {
+        guard let previousLevel, previousLevel != level else { return "Niveau stable cette semaine." }
+        return level.rank < previousLevel.rank
+            ? "Ton niveau passe de « \(previousLevel.label.lowercased()) » à « \(level.label.lowercased()) ». Tu reprends la main."
+            : "Ton niveau passe de « \(previousLevel.label.lowercased()) » à « \(level.label.lowercased()) ». Ce n'est pas un échec : RISE renforce ton accompagnement."
+    }
+
+    static func make(level: DependencyLevel, previous: DependencyLevel?, urges: [UrgeValue], relapses: Int,
+                     exercises: [ExerciseRecommender.Past], mode: RecoveryMode, weeklyLimit: Int64, spentThisWeek: Int64,
+                     hasPartner: Bool, ifThenPlan: String, now: Date = .now) -> WeeklyReview {
+        let weekAgo = now.addingTimeInterval(-7 * 24 * 3600)
+        let recent = urges.filter { $0.date > weekAgo && $0.date <= now }
+        var score: [UrgeExercise: Int] = [:]
+        for item in exercises { score[item.exercise, default: 0] += item.helped }
+        let best = score.filter { $0.value > 0 }.max { $0.value == $1.value ? $0.key.rawValue > $1.key.rawValue : $0.value < $1.value }?.key
+
+        var suggested: Int64?
+        if mode == .reduce, weeklyLimit > 0, relapses == 0, spentThisWeek < weeklyLimit {
+            // Semaine tenue sous la limite : RISE propose de la baisser de 20 %.
+            let lower = weeklyLimit * 8 / 10
+            if lower > 0 && lower < weeklyLimit { suggested = lower }
+        }
+
+        var advice: [String] = []
+        if let best { advice.append("« \(best.title) » t'aide le plus : RISE te le propose en premier.") }
+        if relapses > 0 && ifThenPlan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            advice.append("Prépare ton plan « si… alors… » : savoir à l'avance quoi faire réduit les rechutes.")
+        }
+        if level != .light && !hasPartner {
+            advice.append("Ajoute ton partenaire de confiance (Paramètres) : un appel fait souvent tomber l'envie.")
+        }
+        if level == .severe {
+            advice.append("Active le blocage des applis et sites pendant l'envie, et parle à un professionnel de santé.")
+        }
+        if relapses == 0 && !recent.isEmpty {
+            advice.append("Aucune rechute cette semaine malgré \(recent.count) envie\(recent.count > 1 ? "s" : "") : bravo.")
+        }
+        if advice.isEmpty { advice.append("Continue : note chaque envie, RISE affine ses conseils.") }
+
+        return WeeklyReview(level: level, previousLevel: previous, urges: recent.count,
+                            held: recent.filter { $0.outcome == .resisted }.count, relapses: relapses,
+                            bestExercise: best, suggestedWeeklyLimit: suggested, advice: advice)
+    }
+}
+
+// MARK: - Bilan du soir
+
+/// Bilan de la journée, calculé par RISE. Le modèle d'Apple ne fait que le formuler.
+struct NightlySummary: Equatable, Sendable {
+    var spentToday: Int64
+    var urgesHeld: Int
+    var relapses: Int
+    var keptToday: Int64
+    var spendingRenounced: Int
+    var streakDays: Int
+
+    var isQuietDay: Bool { urgesHeld == 0 && relapses == 0 && spendingRenounced == 0 }
+
+    /// Faits transmis au modèle (et affichés tels quels).
+    func facts(currency: Currency) -> [String] {
+        var lines: [String] = []
+        lines.append("Dépensé aujourd'hui : \(MoneyFormatter.string(spentToday, currency: currency))")
+        if urgesHeld > 0 { lines.append("Envies surmontées : \(urgesHeld)") }
+        if relapses > 0 { lines.append("Rechutes : \(relapses)") }
+        if spendingRenounced > 0 { lines.append("Dépenses évitées : \(spendingRenounced)") }
+        if keptToday > 0 { lines.append("Argent gardé : \(MoneyFormatter.string(keptToday, currency: currency))") }
+        if streakDays > 0 { lines.append("Série en cours : \(streakDays) jour\(streakDays > 1 ? "s" : "")") }
+        return lines
+    }
+
+    /// Phrase de secours quand le modèle n'est pas disponible.
+    func fallbackLine(name: String, tone: AssistantTone) -> String {
+        let who = name.isEmpty ? "" : ", \(name)"
+        if relapses > 0 {
+            return tone == .direct
+                ? "Journée difficile\(who). On ne lâche pas : demain, ton plan « si… alors… » d'abord."
+                : "Journée difficile\(who), et c'est humain. Tes progrès restent, demain est un nouveau jour."
+        }
+        if urgesHeld > 0 || spendingRenounced > 0 {
+            return tone == .direct ? "Tu as tenu bon aujourd'hui\(who). Respect. Même chose demain." : "Tu as tenu bon aujourd'hui\(who). Je suis fier de toi."
+        }
+        return tone == .direct ? "Journée calme\(who). Prépare demain : un objectif, une action." : "Journée calme\(who). Repose-toi bien, tu avances."
+    }
+
+    static func make(entries: [EntryValue], urges: [UrgeValue], spending: [(date: Date, renounced: Bool, amount: Int64)],
+                     streakDays: Int, calendar: Calendar = .rise, now: Date = .now) -> NightlySummary {
+        let start = calendar.startOfDay(for: now)
+        let today: (Date) -> Bool = { $0 >= start && $0 <= now }
+        let spent = entries.filter { $0.kind == .expense && today($0.date) }.reduce(Int64(0)) { $0 + $1.amount }
+        let todayUrges = urges.filter { today($0.date) }
+        let renounced = spending.filter { today($0.date) && $0.renounced }
+        let kept = todayUrges.filter { $0.outcome == .resisted }.reduce(Int64(0)) { $0 + $1.avoidedAmount }
+            + renounced.reduce(Int64(0)) { $0 + $1.amount }
+        return NightlySummary(spentToday: spent, urgesHeld: todayUrges.filter { $0.outcome == .resisted }.count,
+                              relapses: todayUrges.filter { $0.outcome == .bet }.count, keptToday: kept,
+                              spendingRenounced: renounced.count, streakDays: streakDays)
     }
 }
